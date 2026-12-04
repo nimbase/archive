@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -61,7 +67,14 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#7" id="57">Types</a></summary>
     <ul class="simple simple-toc-section">
-      <li><a class="reference" href="#FlateError" title="FlateError = object of CatchableError">FlateError</a></li>
+      <li><a class="reference" href="#DeflateStream" title="DeflateStream = object">DeflateStream</a></li>
+<li><a class="reference" href="#FileInflateReader" title="FileInflateReader = object
+  f*: File
+  buf*: string
+  bufLen*: int
+  bitPos*: int
+  eof*: bool">FileInflateReader</a></li>
+<li><a class="reference" href="#FlateError" title="FlateError = object of CatchableError">FlateError</a></li>
 
     </ul>
   </details>
@@ -78,16 +91,103 @@
   <li><a class="reference" href="#deflateInto%2CInput%2COutput" title="deflateInto(inp: Input; output: Output)">deflateInto(inp: Input; output: Output)</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">deflateTablesReady
+  <li><a class="reference" href="#deflateTablesReady%2CDeflateStream" title="deflateTablesReady(s: DeflateStream): bool">deflateTablesReady(s: DeflateStream): bool</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileAlignToByte
+  <li><a class="reference" href="#fileAlignToByte%2CFileInflateReader" title="fileAlignToByte(rdr: var FileInflateReader)">fileAlignToByte(rdr: var FileInflateReader)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileDecode
+  <li><a class="reference" href="#fileDecode%2CFileInflateReader%2CHuffDec" title="fileDecode(rdr: var FileInflateReader; d: HuffDec): int">fileDecode(rdr: var FileInflateReader; d: HuffDec): int</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileEnsureBits
+  <li><a class="reference" href="#fileEnsureBits%2CFileInflateReader%2Cint" title="fileEnsureBits(rdr: var FileInflateReader; nbits: int)">fileEnsureBits(rdr: var FileInflateReader; nbits: int)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileGetBits
+  <li><a class="reference" href="#fileGetBits%2CFileInflateReader%2Cint" title="fileGetBits(rdr: var FileInflateReader; n: int): int">fileGetBits(rdr: var FileInflateReader; n: int): int</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileGetByte
+  <li><a class="reference" href="#fileGetByte%2CFileInflateReader" title="fileGetByte(rdr: var FileInflateReader): byte">fileGetByte(rdr: var FileInflateReader): byte</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileReadDynamicTables
+  <li><a class="reference" href="#fileReadDynamicTables%2CFileInflateReader" title="fileReadDynamicTables(rdr: var FileInflateReader): tuple[lit, dist: HuffDec]">fileReadDynamicTables(rdr: var FileInflateReader): tuple[lit, dist: HuffDec]</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">fileSkipBytes
+  <li><a class="reference" href="#fileSkipBytes%2CFileInflateReader%2Cint" title="fileSkipBytes(rdr: var FileInflateReader; n: int)">fileSkipBytes(rdr: var FileInflateReader; n: int)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">finishDeflate
+  <li><a class="reference" href="#finishDeflate%2CDeflateStream" title="finishDeflate(s: var DeflateStream)">finishDeflate(s: var DeflateStream)</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">inflateAll
   <li><a class="reference" href="#inflateAll%2Cstring" title="inflateAll(data: string): string">inflateAll(data: string): string</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">inflateFileMember
+  <li><a class="reference" href="#inflateFileMember%2CFileInflateReader%2CFile%2COutput" title="inflateFileMember(rdr: var FileInflateReader; wf: File; scratch: Output): tuple[
+    bytes: int, crc: uint32]">inflateFileMember(rdr: var FileInflateReader; wf: File; scratch: Output): tuple[
+    bytes: int, crc: uint32]</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">inflateFileMemberGeneric
+  <li><a class="reference" href="#inflateFileMemberGeneric%2CFileInflateReader%2CFile%2COutput%2Cproc%28uint32%2Cpointer%2Cint%29%2Cuint32" title="inflateFileMemberGeneric(rdr: var FileInflateReader; wf: File; scratch: Output;
+    update: proc (crc: uint32; p: pointer; len: int): uint32 {.nimcall.};
+                         initCrc: uint32): tuple[bytes: int, crc: uint32]">inflateFileMemberGeneric(rdr: var FileInflateReader; wf: File; scratch: Output;
+    update: proc (crc: uint32; p: pointer; len: int): uint32 {.nimcall.};
+                         initCrc: uint32): tuple[bytes: int, crc: uint32]</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">inflateFileRange
+  <li><a class="reference" href="#inflateFileRange%2CFile%2Cint%2CFile%2COutput%2Cstring" title="inflateFileRange(rf: File; compLen: int; wf: File; scratch: Output;
+                 inBuf: var string): tuple[bytes: int, crc: uint32]">inflateFileRange(rf: File; compLen: int; wf: File; scratch: Output;
+                 inBuf: var string): tuple[bytes: int, crc: uint32]</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">inflateFileRangePooled
+  <li><a class="reference" href="#inflateFileRangePooled%2CFile%2Cint%2CFile%2COutput%2CPooledBuffer%5Bbyte%5D" title="inflateFileRangePooled(rf: File; compLen: int; wf: File; scratch: Output;
+                       pool: var PooledBuffer[byte]): tuple[bytes: int,
+    crc: uint32]">inflateFileRangePooled(rf: File; compLen: int; wf: File; scratch: Output;
+                       pool: var PooledBuffer[byte]): tuple[bytes: int,
+    crc: uint32]</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">inflateInto
   <li><a class="reference" href="#inflateInto%2CInput%2COutput" title="inflateInto(inp: Input; output: Output)">inflateInto(inp: Input; output: Output)</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">inflateIntoFile
+  <li><a class="reference" href="#inflateIntoFile%2CInput%2CFile%2COutput" title="inflateIntoFile(inp: Input; f: File; scratch: Output): tuple[bytes: int,
+    crc: uint32]">inflateIntoFile(inp: Input; f: File; scratch: Output): tuple[bytes: int,
+    crc: uint32]</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">inflateStreamPtr
   <li><a class="reference" href="#inflateStreamPtr%2Cpointer%2Cint%2Cint%2COutput" title="inflateStreamPtr(base: pointer; totalLen, startBit: int; output: Output): int">inflateStreamPtr(base: pointer; totalLen, startBit: int; output: Output): int</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">initFileInflateReader
+  <li><a class="reference" href="#initFileInflateReader%2CFile" title="initFileInflateReader(f: File): FileInflateReader">initFileInflateReader(f: File): FileInflateReader</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">openDeflateStream
+  <li><a class="reference" href="#openDeflateStream%2CDeflateStream%2COutput" title="openDeflateStream(s: var DeflateStream; output: Output)">openDeflateStream(s: var DeflateStream; output: Output)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">resetDeflateStream
+  <li><a class="reference" href="#resetDeflateStream%2CDeflateStream%2COutput" title="resetDeflateStream(s: var DeflateStream; output: Output)">resetDeflateStream(s: var DeflateStream; output: Output)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">writeDeflate
+  <li><a class="reference" href="#writeDeflate%2CDeflateStream%2CopenArray%5Bbyte%5D" title="writeDeflate(s: var DeflateStream; data: openArray[byte])">writeDeflate(s: var DeflateStream; data: openArray[byte])</a></li>
+<li><a class="reference" href="#writeDeflate%2CDeflateStream%2Cpointer%2Cint" title="writeDeflate(s: var DeflateStream; p: pointer; n: int)">writeDeflate(s: var DeflateStream; p: pointer; n: int)</a></li>
 
 </ul>
 
@@ -103,18 +203,39 @@
     <div id="tocRoot"></div>
     
     <p class="module-desc"><p>DEFLATE (RFC 1951) ported from Go compress/flate.</p>
-<p>Inflate supports all block types: stored, fixed Huffman and dynamic Huffman. Deflate emits stored-empty plus fixed-Huffman blocks with a hash-chain LZ77 matcher. All entry points work on raw pointers and reusable <tt class="docutils literal"><span class="pre"><span class="Identifier">Output</span></span></tt> buffers: no stream objects, no per-call output allocation when the caller reuses an Output. Match copies and match search use archive/simd kernels when the <tt class="docutils literal"><span class="pre"><span class="Identifier">nimsimd</span></span></tt> feature is on.</p>
+<p>Inflate supports all block types: stored, fixed Huffman and dynamic Huffman. Deflate emits stored-empty plus one fixed-Huffman block per 32 KB of input with a hash-chain LZ77 matcher. All entry points work on raw pointers and reusable <tt class="docutils literal"><span class="pre"><span class="Identifier">Output</span></span></tt> buffers: no stream objects, no per-call output allocation when the caller reuses an Output. Archive codecs stay scalar pure Nim (brotli via nbrotli carries its own internal SIMD).</p>
 </p>
     <div class="section" id="6">
   <h1><a class="toc-backref" href="#6">Imports</a></h1>
   <dl class="item">
-    <a class="reference external" href="io.html">io</a>, <a class="reference external" href="simd.html">simd</a>
+    <a class="reference external" href="io.html">io</a>
   </dl>
 </div>
 <div class="section" id="7">
   <h1><a class="toc-backref" href="#7">Types</a></h1>
   <dl class="item">
-    <div id="FlateError">
+    <div id="DeflateStream">
+  <dt><pre><a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a> <span class="Other">=</span> <span class="Keyword">object</span></pre></dt>
+  <dd>
+    
+    Stateful fixed-Huffman compressor. <tt class="docutils literal"><span class="pre"><span class="Identifier">open</span></span></tt> once, <tt class="docutils literal"><span class="pre"><span class="Identifier">write</span></span></tt> any number of chunks (each becomes one non-final block — matches never cross a chunk boundary), then <tt class="docutils literal"><span class="pre"><span class="Identifier">finish</span></span></tt>. Tables allocate on first <tt class="docutils literal"><span class="pre"><span class="Identifier">open</span></span></tt> and are reused across <tt class="docutils literal"><span class="pre"><span class="Identifier">reset</span></span></tt>, so a thread-local stream compresses unit after unit with no steady-state allocations.
+    
+  </dd>
+</div>
+<div id="FileInflateReader">
+  <dt><pre><a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
+  <span class="Identifier">f</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">File</span>
+  <span class="Identifier">buf</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>
+  <span class="Identifier">bufLen</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>
+  <span class="Identifier">bitPos</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>
+  <span class="Identifier">eof</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">bool</span></pre></dt>
+  <dd>
+    
+    Reusable file-backed bit reader (LSB-first) for streaming inflate. Owns a fixed 64KB input buffer; <tt class="docutils literal"><span class="pre"><span class="Identifier">bufLen</span></span></tt> tracks valid bytes, <tt class="docutils literal"><span class="pre"><span class="Identifier">bitPos</span></span></tt> bits consumed, <tt class="docutils literal"><span class="pre"><span class="Identifier">eof</span></span></tt> set when file EOF reached. No globals, all state explicit so any thread can use it. Preserves leftover buffered bytes across members (no pushback loss) for gzip/zlib multistream handling.
+    
+  </dd>
+</div>
+<div id="FlateError">
   <dt><pre><a href="#FlateError"><span class="Identifier">FlateError</span></a> <span class="Other">=</span> <span class="Keyword">object</span> <span class="Keyword">of</span> <span class="Identifier">CatchableError</span></pre></dt>
   <dd>
     
@@ -146,7 +267,115 @@
     <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Compress the remaining input bytes with fixed-Huffman blocks.
+    Compress the remaining input bytes with fixed-Huffman blocks, one block per 32 KB of input (RFC 1951 3.2.3: BFINAL=0 except on the last block). Tables reset per block, so matches never cross a block boundary — same rule as DeflateStream.writeDeflate; inputs at or under 32 KB still encode as a single final block.
+    
+  </dd>
+</div>
+
+</div>
+<div id="deflateTablesReady-procs-all">
+  <div id="deflateTablesReady,DeflateStream">
+  <dt><pre><span class="Keyword">func</span> <a href="#deflateTablesReady%2CDeflateStream"><span class="Identifier">deflateTablesReady</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">bool</span> {.<span class="Identifier">inline</span><span class="Other">,</span> <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    True once <tt class="docutils literal"><span class="pre"><span class="Identifier">openDeflateStream</span></span></tt> has allocated the tables (they persist for reuse across streams; lets wrappers pick open vs reset).
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileAlignToByte-procs-all">
+  <div id="fileAlignToByte,FileInflateReader">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileAlignToByte%2CFileInflateReader"><span class="Identifier">fileAlignToByte</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileDecode-procs-all">
+  <div id="fileDecode,FileInflateReader,HuffDec">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileDecode%2CFileInflateReader%2CHuffDec"><span class="Identifier">fileDecode</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">d</span><span class="Other">:</span> <span class="Identifier">HuffDec</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">int</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Huffman decode one symbol from file stream.
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileEnsureBits-procs-all">
+  <div id="fileEnsureBits,FileInflateReader,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileEnsureBits%2CFileInflateReader%2Cint"><span class="Identifier">fileEnsureBits</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">nbits</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Ensure at least nbits available from bitPos, refilling as needed. Raises FlateError on truncation (EOF with insufficient bits).
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileGetBits-procs-all">
+  <div id="fileGetBits,FileInflateReader,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileGetBits%2CFileInflateReader%2Cint"><span class="Identifier">fileGetBits</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">n</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">int</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Read n bits LSB-first from file stream. Refills as needed.
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileGetByte-procs-all">
+  <div id="fileGetByte,FileInflateReader">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileGetByte%2CFileInflateReader"><span class="Identifier">fileGetByte</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">byte</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Byte-aligned read (caller must have aligned). Refills as needed.
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileReadDynamicTables-procs-all">
+  <div id="fileReadDynamicTables,FileInflateReader">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileReadDynamicTables%2CFileInflateReader"><span class="Identifier">fileReadDynamicTables</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span><span class="Identifier">lit</span><span class="Other">,</span> <span class="Identifier">dist</span><span class="Other">:</span> <span class="Identifier">HuffDec</span><span class="Other">]</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    
+    
+  </dd>
+</div>
+
+</div>
+<div id="fileSkipBytes-procs-all">
+  <div id="fileSkipBytes,FileInflateReader,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#fileSkipBytes%2CFileInflateReader%2Cint"><span class="Identifier">fileSkipBytes</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">n</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Skip n bytes (byte-aligned). Refills across buffer boundaries.
+    
+  </dd>
+</div>
+
+</div>
+<div id="finishDeflate-procs-all">
+  <div id="finishDeflate,DeflateStream">
+  <dt><pre><span class="Keyword">proc</span> <a href="#finishDeflate%2CDeflateStream"><span class="Identifier">finishDeflate</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Close the stream: an empty final block, then pad to the byte boundary.
     
   </dd>
 </div>
@@ -164,6 +393,63 @@
 </div>
 
 </div>
+<div id="inflateFileMember-procs-all">
+  <div id="inflateFileMember,FileInflateReader,File,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#inflateFileMember%2CFileInflateReader%2CFile%2COutput"><span class="Identifier">inflateFileMember</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span>
+    <span class="Identifier">bytes</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">,</span> <span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">]</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+                               <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Inflate one deflate member from file stream to <tt class="docutils literal"><span class="pre"><span class="Identifier">wf</span></span></tt> with bounded memory (64KB input buffer in <tt class="docutils literal"><span class="pre"><span class="Identifier">rdr</span></span></tt> + ~96KB <tt class="docutils literal"><span class="pre"><span class="Identifier">scratch</span></span></tt> window). Preserves <tt class="docutils literal"><span class="pre"><span class="Identifier">rdr</span></span></tt> buffer state (leftover trailer/next-header bytes stay buffered for caller). Returns (bytes, IEEE CRC32). Raises FlateError on corruption, IoError on short writes.
+    
+  </dd>
+</div>
+
+</div>
+<div id="inflateFileMemberGeneric-procs-all">
+  <div id="inflateFileMemberGeneric,FileInflateReader,File,Output,proc(uint32,pointer,int),uint32">
+  <dt><pre><span class="Keyword">proc</span> <a href="#inflateFileMemberGeneric%2CFileInflateReader%2CFile%2COutput%2Cproc%28uint32%2Cpointer%2Cint%29%2Cuint32"><span class="Identifier">inflateFileMemberGeneric</span></a><span class="Other">(</span><span class="Identifier">rdr</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span>
+                              <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">update</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">;</span>
+    <span class="Identifier">p</span><span class="Other">:</span> <span class="Identifier">pointer</span><span class="Other">;</span> <span class="Identifier">len</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">uint32</span> {.<span class="Identifier">nimcall</span>.}<span class="Other">;</span> <span class="Identifier">initCrc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span>
+    <span class="Identifier">bytes</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">,</span> <span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">]</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+                               <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">RootEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span>
+                               <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Checksum-generic variant of inflateFileMember for codecs with their own running checksum (zlib Adler-32). <tt class="docutils literal"><span class="pre"><span class="Identifier">update</span></span></tt> folds each flushed chunk into the running value starting from <tt class="docutils literal"><span class="pre"><span class="Identifier">initCrc</span></span></tt>; returns the running value un-finalized so callers apply their own finalization (gzip xors, Adler does not). Buffering, window retention and error behavior are otherwise identical to inflateFileMember.
+    
+  </dd>
+</div>
+
+</div>
+<div id="inflateFileRange-procs-all">
+  <div id="inflateFileRange,File,int,File,Output,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#inflateFileRange%2CFile%2Cint%2CFile%2COutput%2Cstring"><span class="Identifier">inflateFileRange</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">compLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+                      <span class="Identifier">inBuf</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span><span class="Identifier">bytes</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">,</span> <span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">]</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Streaming inflate from a file range (current position, <tt class="docutils literal"><span class="pre"><span class="Identifier">compLen</span></span></tt> bytes) directly to <tt class="docutils literal"><span class="pre"><span class="Identifier">wf</span></span></tt> with bounded memory. <tt class="docutils literal"><span class="pre"><span class="Identifier">rf</span></span></tt> must be positioned at the start of the deflate stream; exactly <tt class="docutils literal"><span class="pre"><span class="Identifier">compLen</span></span></tt> bytes are consumed. <tt class="docutils literal"><span class="pre"><span class="Identifier">scratch</span></span></tt> is the fixed ~96KB output window (reused), <tt class="docutils literal"><span class="pre"><span class="Identifier">inBuf</span></span></tt> the fixed 64KB compressed-input buffer (reused). Peak heap is buffers + tiny Huffman tables, never the entry size. Raises FlateError on corruption, IoError on I/O failure. Gcsafe, no globals.
+    
+  </dd>
+</div>
+
+</div>
+<div id="inflateFileRangePooled-procs-all">
+  <div id="inflateFileRangePooled,File,int,File,Output,PooledBuffer[byte]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#inflateFileRangePooled%2CFile%2Cint%2CFile%2COutput%2CPooledBuffer%5Bbyte%5D"><span class="Identifier">inflateFileRangePooled</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">compLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+                            <span class="Identifier">pool</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">PooledBuffer</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span><span class="Identifier">bytes</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">,</span>
+    <span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">]</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+                   <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Pooled twin of <tt class="docutils literal"><span class="pre"><span class="Identifier">inflateFileRange</span></span></tt>: identical wire behavior, but the 64KB compressed-input chunk lives in a caller-owned pool instead of a <tt class="docutils literal"><span class="pre"><span class="Keyword">var</span> <span class="Identifier">string</span></span></tt>. <tt class="docutils literal"><span class="pre"><span class="Identifier">reserve</span></span></tt> (not <tt class="docutils literal"><span class="pre"><span class="Identifier">newString</span></span></tt>) provides the backing, so steady-state iterations across entries perform no allocation and no zero-fill; <tt class="docutils literal"><span class="pre"><span class="Identifier">maxCap</span></span></tt> (set by the caller, e.g. <tt class="docutils literal"><span class="pre"><span class="Identifier">MaxScratchCap</span></span></tt>) bounds growth and raises <tt class="docutils literal"><span class="pre"><span class="Identifier">RangeDefect</span></span></tt> instead of allocating past it. The pool holds no entry state on return (all bytes are consumed). <tt class="docutils literal"><span class="pre"><span class="Identifier">bufLen</span></span></tt> tracks valid bytes, <tt class="docutils literal"><span class="pre"><span class="Identifier">pool</span><span class="Operator">.</span><span class="Identifier">cap</span></span></tt> is the fixed capacity — <tt class="docutils literal"><span class="pre"><span class="Identifier">pool</span><span class="Operator">.</span><span class="Identifier">len</span></span></tt> is left at 0 throughout.
+    
+  </dd>
+</div>
+
+</div>
 <div id="inflateInto-procs-all">
   <div id="inflateInto,Input,Output">
   <dt><pre><span class="Keyword">proc</span> <a href="#inflateInto%2CInput%2COutput"><span class="Identifier">inflateInto</span></a><span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">output</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
@@ -171,6 +457,19 @@
   <dd>
     
     Decompress the stream at the cursor into <tt class="docutils literal"><span class="pre"><span class="Identifier">output</span></span></tt> (reused buffer), advancing the cursor past the final block (callers round the bit offset up for trailers).
+    
+  </dd>
+</div>
+
+</div>
+<div id="inflateIntoFile-procs-all">
+  <div id="inflateIntoFile,Input,File,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#inflateIntoFile%2CInput%2CFile%2COutput"><span class="Identifier">inflateIntoFile</span></a><span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">f</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span><span class="Identifier">bytes</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">,</span>
+    <span class="Identifier">crc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">]</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+                   <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Streaming inflate directly to a file with bounded memory. <tt class="docutils literal"><span class="pre"><span class="Identifier">scratch</span></span></tt> is a reusable buffer capped at StreamBufCap (~96KB); only a 32KB window is retained across flushes so matches stay valid. Returns (bytes written, IEEE CRC32). Raises FlateError on corruption, IoError on short writes. Advances <tt class="docutils literal"><span class="pre"><span class="Identifier">inp</span></span></tt> past the deflate stream like inflateInto. No intermediate full-output buffer: peak heap is the fixed scratch plus tiny Huffman tables, not the uncompressed size.
     
   </dd>
 </div>
@@ -188,6 +487,63 @@
 </div>
 
 </div>
+<div id="initFileInflateReader-procs-all">
+  <div id="initFileInflateReader,File">
+  <dt><pre><span class="Keyword">proc</span> <a href="#initFileInflateReader%2CFile"><span class="Identifier">initFileInflateReader</span></a><span class="Other">(</span><span class="Identifier">f</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">)</span><span class="Other">:</span> <a href="#FileInflateReader"><span class="Identifier">FileInflateReader</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Allocate the fixed 64KB input buffer once per file.
+    
+  </dd>
+</div>
+
+</div>
+<div id="openDeflateStream-procs-all">
+  <div id="openDeflateStream,DeflateStream,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#openDeflateStream%2CDeflateStream%2COutput"><span class="Identifier">openDeflateStream</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">;</span> <span class="Identifier">output</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Start a new stream into <tt class="docutils literal"><span class="pre"><span class="Identifier">output</span></span></tt>, allocating tables on first use.
+    
+  </dd>
+</div>
+
+</div>
+<div id="resetDeflateStream-procs-all">
+  <div id="resetDeflateStream,DeflateStream,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#resetDeflateStream%2CDeflateStream%2COutput"><span class="Identifier">resetDeflateStream</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">;</span> <span class="Identifier">output</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.<span class="Identifier">inline</span><span class="Other">,</span>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Start a new stream into <tt class="docutils literal"><span class="pre"><span class="Identifier">output</span></span></tt>, reusing already-allocated tables. Call <tt class="docutils literal"><span class="pre"><span class="Identifier">openDeflateStream</span></span></tt> first (it allocates on first use).
+    
+  </dd>
+</div>
+
+</div>
+<div id="writeDeflate-procs-all">
+  <div id="writeDeflate,DeflateStream,openArray[byte]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#writeDeflate%2CDeflateStream%2CopenArray%5Bbyte%5D"><span class="Identifier">writeDeflate</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">;</span> <span class="Identifier">data</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span> {.<span class="Identifier">inline</span><span class="Other">,</span>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    View overload: no copy, the bytes are read straight from the caller.
+    
+  </dd>
+</div>
+<div id="writeDeflate,DeflateStream,pointer,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#writeDeflate%2CDeflateStream%2Cpointer%2Cint"><span class="Identifier">writeDeflate</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#DeflateStream"><span class="Identifier">DeflateStream</span></a><span class="Other">;</span> <span class="Identifier">p</span><span class="Other">:</span> <span class="Identifier">pointer</span><span class="Other">;</span> <span class="Identifier">n</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Emit one non-final block over <tt class="docutils literal"><span class="pre"><span class="Punctuation">[</span><span class="Identifier">p</span><span class="Punctuation">,</span> <span class="Identifier">p</span><span class="Operator">+</span><span class="Identifier">n</span><span class="Punctuation">)</span></span></tt>. Empty writes are no-ops.
+    
+  </dd>
+</div>
+
+</div>
 
   </dl>
 </div>
@@ -198,7 +554,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:20 UTC</small>
       </div>
     </div>
   </div>

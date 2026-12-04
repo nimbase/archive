@@ -1,0 +1,15 @@
+nimTitle	sevenz	archive/formats/sevenz.html	module archive/formats/sevenz		0
+nim	SzError	archive/formats/sevenz.html#SzError	object SzError		28
+nim	szMagic	archive/formats/sevenz.html#szMagic	const szMagic		31
+nim	szMaxHeaderBytes	archive/formats/sevenz.html#szMaxHeaderBytes	const szMaxHeaderBytes		33
+nim	szMaxEntries	archive/formats/sevenz.html#szMaxEntries	const szMaxEntries		36
+nim	szMaxFolderDepth	archive/formats/sevenz.html#szMaxFolderDepth	const szMaxFolderDepth		38
+nim	Sz	archive/formats/sevenz.html#Sz	object Sz		41
+nim	extension	archive/formats/sevenz.html#extension,Sz	proc extension(z: Sz): ArchiveFormat		68
+nim	mediaType	archive/formats/sevenz.html#mediaType,Sz	proc mediaType(z: Sz): MediaType		69
+nim	readNum	archive/formats/sevenz.html#readNum,Input	proc readNum(inp: Input): uint64		114
+nim	writeNum	archive/formats/sevenz.html#writeNum,Output,uint64	proc writeNum(dst: Output; v: uint64)		144
+nim	matchSz	archive/formats/sevenz.html#matchSz,string,Input	proc matchSz(filename: string; inp: Input): MatchResult		173
+nim	extractSz	archive/formats/sevenz.html#extractSz,Sz,ArchiveContext,Input,FileHandler	proc extractSz(z: Sz; ctx: ArchiveContext; inp: Input; handle: FileHandler)		1296
+nim	archiveSzLzma2	archive/formats/sevenz.html#archiveSzLzma2,Sz,ArchiveContext,Output,seq[FileInfo]	proc archiveSzLzma2(z: Sz; ctx: ArchiveContext; dst: Output; files: seq[FileInfo])		1715
+nim	archiveSz	archive/formats/sevenz.html#archiveSz,Sz,ArchiveContext,Output,seq[FileInfo]	proc archiveSz(z: Sz; ctx: ArchiveContext; dst: Output; files: seq[FileInfo])		1905

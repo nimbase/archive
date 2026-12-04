@@ -1,18 +1,37 @@
 nimTitle	archive	archive.html	module archive		0
-nim	registerDefaults	archive.html#registerDefaults	proc registerDefaults()		31
-nim	ArchiveEntry	archive.html#ArchiveEntry	tuple ArchiveEntry		41
-nim	compressInto	archive.html#compressInto,Format,Input,Output,int	proc compressInto(fmt: Format; inp: Input; dst: Output; level = 0)		46
-nim	decompressInto	archive.html#decompressInto,Format,Input,Output	proc decompressInto(fmt: Format; inp: Input; dst: Output)		61
-nim	compress	archive.html#compress,Format,string,int	proc compress(fmt: Format; data: string; level = 0): string		73
-nim	decompress	archive.html#decompress,Format,string	proc decompress(fmt: Format; data: string): string		79
-nim	compressFile	archive.html#compressFile,Format,string,string,int	proc compressFile(fmt: Format; srcPath, dstPath: string; level = 0)		85
-nim	decompressFile	archive.html#decompressFile,Format,string,string	proc decompressFile(fmt: Format; srcPath, dstPath: string)		95
-nim	compressedArchive	archive.html#compressedArchive,Format,Format	proc compressedArchive(archival, compression: Format): CompressedArchive		107
-nim	archiveData	archive.html#archiveData,Format,seq[FileInfo]	proc archiveData(archival: Format; files: seq[FileInfo]; ctx = ArchiveContext();\n            compression = none(Format)): string		121
-nim	archiveToFile	archive.html#archiveToFile,Format,seq[FileInfo],string	proc archiveToFile(archival: Format; files: seq[FileInfo]; path: string;\n              ctx = ArchiveContext(); compression = none(Format))		137
-nim	archiveDir	archive.html#archiveDir,Format,string,string,string	proc archiveDir(archival: Format; srcDir, dstPath: string; rootInArchive = "";\n           ctx = ArchiveContext(); compression = none(Format);\n           followSymlinks = false)		142
-nim	extractIdentified	archive.html#extractIdentified,IdentifyResult,ArchiveContext,Input,FileHandler	proc extractIdentified(res: IdentifyResult; ctx: ArchiveContext; inp: Input;\n                  handle: FileHandler)		153
-nim	identifyPath	archive.html#identifyPath,string	proc identifyPath(path: string): IdentifyResult		167
-nim	extractFile	archive.html#extractFile,string,FileHandler	proc extractFile(path: string; handle: FileHandler; ctx = ArchiveContext())		175
-nim	extractAll	archive.html#extractAll,string	proc extractAll(path: string; ctx = ArchiveContext()): seq[ArchiveEntry]		187
-nim	listEntries	archive.html#listEntries,string	proc listEntries(path: string; ctx = ArchiveContext()): seq[string]		195
+nim	ArchiveEntry	archive.html#ArchiveEntry	tuple ArchiveEntry		27
+nim	compress	archive.html#compress,CompressionFormat,string,int	proc compress(fmt: CompressionFormat; data: string; level = 0): string		32
+nim	decompress	archive.html#decompress,CompressionFormat,string	proc decompress(fmt: CompressionFormat; data: string): string		38
+nim	compressFile	archive.html#compressFile,CompressionFormat,string,string,int	proc compressFile(fmt: CompressionFormat; srcPath, dstPath: string; level = 0)		44
+nim	decompressFile	archive.html#decompressFile,CompressionFormat,string,string	proc decompressFile(fmt: CompressionFormat; srcPath, dstPath: string)		54
+nim	archiveData	archive.html#archiveData,ArchiveFormat,seq[FileInfo]	proc archiveData(archival: ArchiveFormat; files: seq[FileInfo];\n            ctx = ArchiveContext(); compression = none(CompressionFormat)): string		62
+nim	archiveFile	archive.html#archiveFile,ArchiveFormat,seq[FileInfo],string	proc archiveFile(archival: ArchiveFormat; files: seq[FileInfo]; path: string;\n            ctx = ArchiveContext(); compression = none(CompressionFormat))		75
+nim	archiveDir	archive.html#archiveDir,ArchiveFormat,string,string,string	proc archiveDir(archival: ArchiveFormat; srcDir, dstPath: string; rootInArchive = "";\n           ctx = ArchiveContext(); compression = none(CompressionFormat);\n           followSymlinks = false)		80
+nim	archivePaths	archive.html#archivePaths,ArchiveFormat,openArray[]	proc archivePaths(archival: ArchiveFormat; paths: openArray[(string, string)];\n             ctx = ArchiveContext(); compression = none(CompressionFormat);\n             followSymlinks = false): string		89
+nim	archivePaths	archive.html#archivePaths,ArchiveFormat,openArray[string]	proc archivePaths(archival: ArchiveFormat; paths: openArray[string];\n             ctx = ArchiveContext(); compression = none(CompressionFormat);\n             followSymlinks = false): string		100
+nim	extractIdentified	archive.html#extractIdentified,IdentifyResult,ArchiveContext,Input,FileHandler	proc extractIdentified(res: IdentifyResult; ctx: ArchiveContext; inp: Input;\n                  handle: FileHandler)		113
+nim	identifyPath	archive.html#identifyPath,string	proc identifyPath(path: string): IdentifyResult		129
+nim	encryptArchive	archive.html#encryptArchive,ArchiveFormat,seq[FileInfo],,int	proc encryptArchive(archival: ArchiveFormat; files: seq[FileInfo];\n               key: ncUtils.Key32; ctx = ArchiveContext();\n               compression = none(CompressionFormat); level = 0;\n               chunkSize = encChunkDefault): string		139
+nim	encryptArchive	archive.html#encryptArchive,ArchiveFormat,seq[FileInfo],string,int	proc encryptArchive(archival: ArchiveFormat; files: seq[FileInfo]; password: string;\n               ctx = ArchiveContext(); compression = none(CompressionFormat);\n               level = 0; chunkSize = encChunkDefault): string		152
+nim	decryptExtract	archive.html#decryptExtract,Input,,ArchiveContext,FileHandler	proc decryptExtract(inp: Input; key: ncUtils.Key32; ctx: ArchiveContext;\n               handle: FileHandler)		163
+nim	decryptExtract	archive.html#decryptExtract,Input,string,ArchiveContext,FileHandler	proc decryptExtract(inp: Input; password: string; ctx: ArchiveContext;\n               handle: FileHandler)		176
+nim	decryptExtract	archive.html#decryptExtract,string,,ArchiveContext,FileHandler	proc decryptExtract(path: string; key: ncUtils.Key32; ctx: ArchiveContext;\n               handle: FileHandler)		186
+nim	decryptExtract	archive.html#decryptExtract,string,string,ArchiveContext,FileHandler	proc decryptExtract(path: string; password: string; ctx: ArchiveContext;\n               handle: FileHandler)		205
+nim	decryptExtract	archive.html#decryptExtract,string,,FileHandler	proc decryptExtract(path: string; key: ncUtils.Key32; handle: FileHandler)		222
+nim	decryptExtract	archive.html#decryptExtract,string,string,FileHandler	proc decryptExtract(path: string; password: string; handle: FileHandler)		228
+nim	extractFile	archive.html#extractFile,string,FileHandler,ArchiveContext	proc extractFile(path: string; handle: FileHandler; ctx: ArchiveContext)		235
+nim	extractFile	archive.html#extractFile,string,FileHandler	proc extractFile(path: string; handle: FileHandler)		250
+nim	safeDestPath	archive.html#safeDestPath,string,string	proc safeDestPath(outPath, name: string): string		255
+nim	extractFile	archive.html#extractFile,string,string,ArchiveContext	proc extractFile(path, outPath: string; ctx: ArchiveContext)		376
+nim	extractFile	archive.html#extractFile,string,string	proc extractFile(path, outPath: string)		427
+nim	extractAll	archive.html#extractAll.i,string,ArchiveContext	iterator extractAll(path: string; ctx: ArchiveContext): ArchiveEntry		432
+nim	extractAll	archive.html#extractAll.i,string	iterator extractAll(path: string): ArchiveEntry		445
+nim	listEntries	archive.html#listEntries,Fs,string	proc listEntries(fsys: Fs; root = "."): seq[string]		451
+nim	listEntries	archive.html#listEntries,string,ArchiveContext,string	proc listEntries(path: string; ctx: ArchiveContext; root = "."): seq[string]		459
+nim	listEntries	archive.html#listEntries,string,string	proc listEntries(path: string; root = "."): seq[string]		464
+nimgrp	decryptextract	archive.html#decryptExtract-procs-all	proc		163
+nimgrp	encryptarchive	archive.html#encryptArchive-procs-all	proc		139
+nimgrp	listentries	archive.html#listEntries-procs-all	proc		451
+nimgrp	extractfile	archive.html#extractFile-procs-all	proc		235
+nimgrp	archivepaths	archive.html#archivePaths-procs-all	proc		89
+nimgrp	extractall	archive.html#extractAll-iterators-all	iterator		432

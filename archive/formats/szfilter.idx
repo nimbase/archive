@@ -1,0 +1,7 @@
+nimTitle	szfilter	archive/formats/szfilter.html	module archive/formats/szfilter		0
+nim	FilterError	archive/formats/szfilter.html#FilterError	object FilterError		11
+nim	deltaDistance	archive/formats/szfilter.html#deltaDistance,string	proc deltaDistance(props: string): int		13
+nim	deltaDecode	archive/formats/szfilter.html#deltaDecode,string,int	proc deltaDecode(data: var string; distance: int)		20
+nim	deltaEncode	archive/formats/szfilter.html#deltaEncode,string,int	proc deltaEncode(data: var string; distance: int)		29
+nim	bcjStartOffset	archive/formats/szfilter.html#bcjStartOffset,string	proc bcjStartOffset(props: string): uint32		39
+nim	bcjX86Decode	archive/formats/szfilter.html#bcjX86Decode,string,uint32	proc bcjX86Decode(data: var string; startPos: uint32 = 0)		47

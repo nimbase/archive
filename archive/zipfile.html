@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -63,9 +69,12 @@
     <ul class="simple simple-toc-section">
       <li><a class="reference" href="#ZipEntry" title="ZipEntry = object
   name*: string              ## slash-separated; dirs end with '/'
-  data*: string              ## owned content (deflated entries; &quot;&quot; when span-backed)
-  raw*: Span                 ## borrowed content (stored entries, dirs have len 0)
-  keep*: RootRef             ## keeps `raw` alive (usually the source Input)
+  data*: string              ## owned content (deflated entries, once inflated)
+  raw*: Span                 ## borrowed content (stored), or compressed bytes
+  keep*: RootRef             ## keeps `raw` alive (always the source Input here)
+  meth*: int                 ## zip method (0 = stored, 8 = deflate)
+  expectCrc*: uint32         ## central-directory CRC (verified on inflate/open)
+  expectLen*: int            ## central-directory uncompressed size
   isDir*: bool
   isSymlink*: bool
   linkTarget*: string        ## valid when isSymlink
@@ -83,12 +92,58 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#12" id="62">Procs</a></summary>
     <ul class="simple simple-toc-section">
-      <ul class="simple nested-toc-section">entryBytes
-  <li><a class="reference" href="#entryBytes%2CZipEntry" title="entryBytes(e: ZipEntry): Span">entryBytes(e: ZipEntry): Span</a></li>
+      <ul class="simple nested-toc-section">entryContent
+  <li><a class="reference" href="#entryContent%2CZipEntry" title="entryContent(e: ZipEntry): Input">entryContent(e: ZipEntry): Input</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">entryOpener
+  <li><a class="reference" href="#entryOpener%2CZipEntry" title="entryOpener(e: ZipEntry): proc (): Input {.closure.}">entryOpener(e: ZipEntry): proc (): Input {.closure.}</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">materializeEntry
+  <li><a class="reference" href="#materializeEntry%2CZipEntry" title="materializeEntry(e: ZipEntry): ZipEntry">materializeEntry(e: ZipEntry): ZipEntry</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">openZip
   <li><a class="reference" href="#openZip%2CInput" title="openZip(inp: Input): ZipReader">openZip(inp: Input): ZipReader</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">streamDeflatedRangeToFile
+  <li><a class="reference" href="#streamDeflatedRangeToFile%2CFile%2Cint%2CFile%2COutput%2Cstring%2Cint%2Cuint32%2Cstring" title="streamDeflatedRangeToFile(rf: File; compLen: int; wf: File; scratch: Output;
+                          inBuf: var string; expectLen: int; expectCrc: uint32;
+                          entryName: string)">streamDeflatedRangeToFile(rf: File; compLen: int; wf: File; scratch: Output;
+                          inBuf: var string; expectLen: int; expectCrc: uint32;
+                          entryName: string)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">streamDeflatedRangeToFilePooled
+  <li><a class="reference" href="#streamDeflatedRangeToFilePooled%2CFile%2Cint%2CFile%2COutput%2CPooledBuffer%5Bbyte%5D%2Cint%2Cuint32%2Cstring" title="streamDeflatedRangeToFilePooled(rf: File; compLen: int; wf: File;
+                                scratch: Output; pool: var PooledBuffer[byte];
+                                expectLen: int; expectCrc: uint32;
+                                entryName: string)">streamDeflatedRangeToFilePooled(rf: File; compLen: int; wf: File;
+                                scratch: Output; pool: var PooledBuffer[byte];
+                                expectLen: int; expectCrc: uint32;
+                                entryName: string)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">streamStoredRangeToFile
+  <li><a class="reference" href="#streamStoredRangeToFile%2CFile%2CFile%2Cstring%2Cint%2Cint%2Cuint32%2Cstring" title="streamStoredRangeToFile(rf, wf: File; inBuf: var string;
+                        compLen, expectLen: int; expectCrc: uint32;
+                        entryName: string)">streamStoredRangeToFile(rf, wf: File; inBuf: var string;
+                        compLen, expectLen: int; expectCrc: uint32;
+                        entryName: string)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">streamStoredRangeToFilePooled
+  <li><a class="reference" href="#streamStoredRangeToFilePooled%2CFile%2CFile%2CPooledBuffer%5Bbyte%5D%2Cint%2Cint%2Cuint32%2Cstring" title="streamStoredRangeToFilePooled(rf, wf: File; pool: var PooledBuffer[byte];
+                              compLen, expectLen: int; expectCrc: uint32;
+                              entryName: string)">streamStoredRangeToFilePooled(rf, wf: File; pool: var PooledBuffer[byte];
+                              compLen, expectLen: int; expectCrc: uint32;
+                              entryName: string)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">writeEntryToFile
+  <li><a class="reference" href="#writeEntryToFile%2CZipEntry%2CFile%2COutput" title="writeEntryToFile(e: ZipEntry; f: File; scratch: Output)">writeEntryToFile(e: ZipEntry; f: File; scratch: Output)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">writeZip
@@ -108,7 +163,8 @@
     <div id="tocRoot"></div>
     
     <p class="module-desc"><p>ZIP file reader/writer ported from Go archive/zip structure.</p>
-<p>Parses from borrowed spans (central directory + stored entries are zero-copy views into the caller's mapped memory); deflated entries inflate into the caller's reusable Output. Writing streams straight into an Output. Zip64, encryption, data descriptors and multi-disk archives are rejected with a clear error.</p>
+<p>Parses from borrowed spans (central directory + stored entries are zero-copy views into the caller's mapped memory); deflated entries inflate into the caller's reusable Output. Writing streams straight into an Output. Zip64, encryption and multi-disk archives are rejected with a clear error.</p>
+<p>Data-descriptor entries are supported: sizes and CRC always come from the central directory (never the zeroed local header), so the trailing descriptor is simply never read.</p>
 </p>
     <div class="section" id="6">
   <h1><a class="toc-backref" href="#6">Imports</a></h1>
@@ -122,9 +178,12 @@
     <div id="ZipEntry">
   <dt><pre><a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
   <span class="Identifier">name</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>              <span class="Comment">## slash-separated; dirs end with '/'</span>
-  <span class="Identifier">data</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>              <span class="Comment">## owned content (deflated entries; &quot;&quot; when span-backed)</span>
-  <span class="Identifier">raw</span><span class="Operator">*</span><span class="Other">:</span> <a href="io.html#Span"><span class="Identifier">Span</span></a>                 <span class="Comment">## borrowed content (stored entries, dirs have len 0)</span>
-  <span class="Identifier">keep</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">RootRef</span>             <span class="Comment">## keeps `raw` alive (usually the source Input)</span>
+  <span class="Identifier">data</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>              <span class="Comment">## owned content (deflated entries, once inflated)</span>
+  <span class="Identifier">raw</span><span class="Operator">*</span><span class="Other">:</span> <a href="io.html#Span"><span class="Identifier">Span</span></a>                 <span class="Comment">## borrowed content (stored), or compressed bytes</span>
+  <span class="Identifier">keep</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">RootRef</span>             <span class="Comment">## keeps `raw` alive (always the source Input here)</span>
+  <span class="Identifier">meth</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>                 <span class="Comment">## zip method (0 = stored, 8 = deflate)</span>
+  <span class="Identifier">expectCrc</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">uint32</span>         <span class="Comment">## central-directory CRC (verified on inflate/open)</span>
+  <span class="Identifier">expectLen</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>            <span class="Comment">## central-directory uncompressed size</span>
   <span class="Identifier">isDir</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">bool</span>
   <span class="Identifier">isSymlink</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">bool</span>
   <span class="Identifier">linkTarget</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>        <span class="Comment">## valid when isSymlink</span>
@@ -133,7 +192,7 @@
   <span class="Identifier">mode</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>                 <span class="Comment">## Unix permission bits, default 0o644/0o755</span></pre></dt>
   <dd>
     
-    One file or directory in an archive.
+    One file or directory in an archive. Read entries from <tt class="docutils literal"><span class="pre"><span class="Identifier">openZip</span></span></tt> are metadata-only: <tt class="docutils literal"><span class="pre"><span class="Identifier">raw</span></span></tt> borrows the entry bytes (stored content, or the <em>compressed</em> bytes for deflated entries — use entryContent, never raw spans, for plain content), <tt class="docutils literal"><span class="pre"><span class="Identifier">keep</span></span></tt> retains the source mapping, and <tt class="docutils literal"><span class="pre"><span class="Identifier">meth</span></span></tt>/<tt class="docutils literal"><span class="pre"><span class="Identifier">expectCrc</span></span></tt>/<tt class="docutils literal"><span class="pre"><span class="Identifier">expectLen</span></span></tt> carry the central-directory values for inflate-on-open verification. Write entries built by callers use <tt class="docutils literal"><span class="pre"><span class="Identifier">data</span></span></tt> (or a stored <tt class="docutils literal"><span class="pre"><span class="Identifier">raw</span></span></tt> span) exactly as before.
     
   </dd>
 </div>
@@ -160,12 +219,37 @@
 <div class="section" id="12">
   <h1><a class="toc-backref" href="#12">Procs</a></h1>
   <dl class="item">
-    <div id="entryBytes-procs-all">
-  <div id="entryBytes,ZipEntry">
-  <dt><pre><span class="Keyword">proc</span> <a href="#entryBytes%2CZipEntry"><span class="Identifier">entryBytes</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">)</span><span class="Other">:</span> <a href="io.html#Span"><span class="Identifier">Span</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+    <div id="entryContent-procs-all">
+  <div id="entryContent,ZipEntry">
+  <dt><pre><span class="Keyword">proc</span> <a href="#entryContent%2CZipEntry"><span class="Identifier">entryContent</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">)</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+                                        <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Borrowed view of the entry's content (zero-copy either way).
+    Materialize a read entry's bytes for <tt class="docutils literal"><span class="pre"><span class="Identifier">FileInfo</span><span class="Operator">.</span><span class="Identifier">open</span></span></tt> and friends. Stored entries return a borrowed zero-copy view; deflated entries inflate into a fresh buffer with size/CRC verification against the central directory. The inflated <tt class="docutils literal"><span class="pre"><span class="Identifier">Output</span></span></tt> itself is returned via <tt class="docutils literal"><span class="pre"><span class="Identifier">toInput</span></span></tt> (no intermediate copy). Raises ZipError naming the entry. Only for entries produced by <tt class="docutils literal"><span class="pre"><span class="Identifier">openZip</span></span></tt> (user-built write entries carry no expectations and never reach here). NOTE: for large archives prefer the streaming to-dir fast path (writeEntryToFile) which never materializes the full entry.
+    
+  </dd>
+</div>
+
+</div>
+<div id="entryOpener-procs-all">
+  <div id="entryOpener,ZipEntry">
+  <dt><pre><span class="Keyword">proc</span> <a href="#entryOpener%2CZipEntry"><span class="Identifier">entryOpener</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Other">)</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a> {.<span class="Identifier">closure</span>.} {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    <tt class="docutils literal"><span class="pre"><span class="Identifier">FileInfo</span><span class="Operator">.</span><span class="Identifier">open</span></span></tt> factory over a per-call copy of the entry (same reason as stringOpener: loop-shared captures would alias).
+    
+  </dd>
+</div>
+
+</div>
+<div id="materializeEntry-procs-all">
+  <div id="materializeEntry,ZipEntry">
+  <dt><pre><span class="Keyword">proc</span> <a href="#materializeEntry%2CZipEntry"><span class="Identifier">materializeEntry</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Inflate a lazy deflated read entry into owned <tt class="docutils literal"><span class="pre"><span class="Identifier">data</span></span></tt> and drop the borrowed compressed span. Stored entries (and user-built ones) pass through untouched. Used by the writer, which only accepts plain content.
     
   </dd>
 </div>
@@ -173,11 +257,86 @@
 </div>
 <div id="openZip-procs-all">
   <div id="openZip,Input">
-  <dt><pre><span class="Keyword">proc</span> <a href="#openZip%2CInput"><span class="Identifier">openZip</span></a><span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#ZipReader"><span class="Identifier">ZipReader</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span>
-    <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#openZip%2CInput"><span class="Identifier">openZip</span></a><span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#ZipReader"><span class="Identifier">ZipReader</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+                                      <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Parse central directory; inflate + verify each entry. Stored entries stay zero-copy views into <tt class="docutils literal"><span class="pre"><span class="Identifier">inp</span></span></tt> (kept alive per entry).
+    Parse the central directory into metadata-only entries. Nothing is inflated here: stored entries borrow zero-copy spans into <tt class="docutils literal"><span class="pre"><span class="Identifier">inp</span></span></tt> (kept alive per entry) and deflated entries inflate lazily on <tt class="docutils literal"><span class="pre"><span class="Identifier">open</span></span></tt>, with size/CRC verification then. Peak memory is one entry, not the whole archive.
+    
+  </dd>
+</div>
+
+</div>
+<div id="streamDeflatedRangeToFile-procs-all">
+  <div id="streamDeflatedRangeToFile,File,int,File,Output,string,int,uint32,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#streamDeflatedRangeToFile%2CFile%2Cint%2CFile%2COutput%2Cstring%2Cint%2Cuint32%2Cstring"><span class="Identifier">streamDeflatedRangeToFile</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">compLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span>
+                               <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">inBuf</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">string</span><span class="Other">;</span>
+                               <span class="Identifier">expectLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">expectCrc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">;</span>
+                               <span class="Identifier">entryName</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Inflate a deflated file range <tt class="docutils literal"><span class="pre"><span class="Identifier">rf</span></span></tt> (positioned, <tt class="docutils literal"><span class="pre"><span class="Identifier">compLen</span></span></tt> bytes) to <tt class="docutils literal"><span class="pre"><span class="Identifier">wf</span></span></tt> with bounded memory (64KB input + ~96KB window, reused). Verifies size/CRC; raises ZipError naming the entry.
+    
+  </dd>
+</div>
+
+</div>
+<div id="streamDeflatedRangeToFilePooled-procs-all">
+  <div id="streamDeflatedRangeToFilePooled,File,int,File,Output,PooledBuffer[byte],int,uint32,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#streamDeflatedRangeToFilePooled%2CFile%2Cint%2CFile%2COutput%2CPooledBuffer%5Bbyte%5D%2Cint%2Cuint32%2Cstring"><span class="Identifier">streamDeflatedRangeToFilePooled</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">compLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span>
+                                     <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+                                     <span class="Identifier">pool</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">PooledBuffer</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">;</span>
+                                     <span class="Identifier">expectLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">expectCrc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">;</span>
+                                     <span class="Identifier">entryName</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Pooled twin of <tt class="docutils literal"><span class="pre"><span class="Identifier">streamDeflatedRangeToFile</span></span></tt>: identical wire behavior via <tt class="docutils literal"><span class="pre"><span class="Identifier">inflateFileRangePooled</span></span></tt>, with the 64KB input chunk in a caller-owned pool reused across entries.
+    
+  </dd>
+</div>
+
+</div>
+<div id="streamStoredRangeToFile-procs-all">
+  <div id="streamStoredRangeToFile,File,File,string,int,int,uint32,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#streamStoredRangeToFile%2CFile%2CFile%2Cstring%2Cint%2Cint%2Cuint32%2Cstring"><span class="Identifier">streamStoredRangeToFile</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">,</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">inBuf</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">string</span><span class="Other">;</span>
+                             <span class="Identifier">compLen</span><span class="Other">,</span> <span class="Identifier">expectLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">expectCrc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">;</span>
+                             <span class="Identifier">entryName</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Copy a stored (uncompressed) file range <tt class="docutils literal"><span class="pre"><span class="Identifier">rf</span></span></tt> -&gt; <tt class="docutils literal"><span class="pre"><span class="Identifier">wf</span></span></tt> with bounded memory: 64KB reusable <tt class="docutils literal"><span class="pre"><span class="Identifier">inBuf</span></span></tt>, no full-entry buffering. Verifies size/CRC; raises ZipError naming the entry. <tt class="docutils literal"><span class="pre"><span class="Identifier">rf</span></span></tt> must be positioned at the range start; exactly <tt class="docutils literal"><span class="pre"><span class="Identifier">compLen</span></span></tt> bytes are consumed.
+    
+  </dd>
+</div>
+
+</div>
+<div id="streamStoredRangeToFilePooled-procs-all">
+  <div id="streamStoredRangeToFilePooled,File,File,PooledBuffer[byte],int,int,uint32,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#streamStoredRangeToFilePooled%2CFile%2CFile%2CPooledBuffer%5Bbyte%5D%2Cint%2Cint%2Cuint32%2Cstring"><span class="Identifier">streamStoredRangeToFilePooled</span></a><span class="Other">(</span><span class="Identifier">rf</span><span class="Other">,</span> <span class="Identifier">wf</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">pool</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">PooledBuffer</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">;</span>
+                                   <span class="Identifier">compLen</span><span class="Other">,</span> <span class="Identifier">expectLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">expectCrc</span><span class="Other">:</span> <span class="Identifier">uint32</span><span class="Other">;</span>
+                                   <span class="Identifier">entryName</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Pooled twin of <tt class="docutils literal"><span class="pre"><span class="Identifier">streamStoredRangeToFile</span></span></tt>: identical wire behavior, but the 64KB input chunk lives in a caller-owned pool. <tt class="docutils literal"><span class="pre"><span class="Identifier">reserve</span></span></tt> (not <tt class="docutils literal"><span class="pre"><span class="Identifier">newString</span></span></tt>) provides the backing, so steady-state iterations across entries perform no allocation and no zero-fill — <tt class="docutils literal"><span class="pre"><span class="Identifier">readBuffer</span></span></tt> overwrites the chunk before it is ever read; <tt class="docutils literal"><span class="pre"><span class="Identifier">maxCap</span></span></tt> (set by the caller, e.g. <tt class="docutils literal"><span class="pre"><span class="Identifier">MaxScratchCap</span></span></tt>) bounds growth. The pool holds no entry state on return (<tt class="docutils literal"><span class="pre"><span class="Identifier">pool</span><span class="Operator">.</span><span class="Identifier">len</span></span></tt> is left at 0 throughout; <tt class="docutils literal"><span class="pre"><span class="Identifier">pool</span><span class="Operator">.</span><span class="Identifier">cap</span></span></tt> is the fixed capacity).
+    
+  </dd>
+</div>
+
+</div>
+<div id="writeEntryToFile-procs-all">
+  <div id="writeEntryToFile,ZipEntry,File,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#writeEntryToFile%2CZipEntry%2CFile%2COutput"><span class="Identifier">writeEntryToFile</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">;</span> <span class="Identifier">f</span><span class="Other">:</span> <span class="Identifier">File</span><span class="Other">;</span> <span class="Identifier">scratch</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">WriteIOEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Stream a regular read entry directly to an open file with bounded memory: stored entries go mmap-span -&gt; file (zero-copy, chunked), deflated entries inflate in ~96KB windows straight to <tt class="docutils literal"><span class="pre"><span class="Identifier">f</span></span></tt>. Verifies central-directory size/CRC; raises ZipError naming the entry. <tt class="docutils literal"><span class="pre"><span class="Identifier">scratch</span></span></tt> is reused across entries (capped, never scales with entry size). Caller opens/closes <tt class="docutils literal"><span class="pre"><span class="Identifier">f</span></span></tt> and handles dirs, symlinks, zip-slip, and partial-file cleanup on error.
     
   </dd>
 </div>
@@ -186,7 +345,7 @@
 <div id="writeZip-procs-all">
   <div id="writeZip,openArray[ZipEntry],Output">
   <dt><pre><span class="Keyword">proc</span> <a href="#writeZip%2CopenArray%5BZipEntry%5D%2COutput"><span class="Identifier">writeZip</span></a><span class="Other">(</span><span class="Identifier">entries</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><a href="#ZipEntry"><span class="Identifier">ZipEntry</span></a><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.
-    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     Build a zip archive straight into <tt class="docutils literal"><span class="pre"><span class="Identifier">dst</span></span></tt> (reusable buffer).
@@ -205,7 +364,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:20 UTC</small>
       </div>
     </div>
   </div>

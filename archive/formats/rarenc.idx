@@ -1,0 +1,21 @@
+nimTitle	rarenc	archive/formats/rarenc.html	module archive/formats/rarenc		0
+nim	rarEncDict	archive/formats/rarenc.html#rarEncDict	const rarEncDict		20
+nim	rarEncBlock	archive/formats/rarenc.html#rarEncBlock	const rarEncBlock		23
+nim	rarEncMaxMatch	archive/formats/rarenc.html#rarEncMaxMatch	const rarEncMaxMatch		25
+nim	rarEncChunk	archive/formats/rarenc.html#rarEncChunk	const rarEncChunk		27
+nim	RarEncError	archive/formats/rarenc.html#RarEncError	object RarEncError		31
+nim	huffmanLengths	archive/formats/rarenc.html#huffmanLengths,openArray[int],int	proc huffmanLengths(freqs: openArray[int]; maxLen = 15): seq[int]		63
+nim	assignCodes	archive/formats/rarenc.html#assignCodes,openArray[int],int	proc assignCodes(lengths: openArray[int]; maxLen = 15): seq[tuple[code, len: int]]		178
+nim	RarFilterSpec	archive/formats/rarenc.html#RarFilterSpec	object RarFilterSpec		350
+nim	fwdDelta	archive/formats/rarenc.html#fwdDelta,string,int	proc fwdDelta(buf: string; channels: int): string		382
+nim	fwdE8	archive/formats/rarenc.html#fwdE8,string,uint64	proc fwdE8(buf: string; fileOff: uint64): string		430
+nim	fwdE8E9	archive/formats/rarenc.html#fwdE8E9,string,uint64	proc fwdE8E9(buf: string; fileOff: uint64): string		433
+nim	fwdArm	archive/formats/rarenc.html#fwdArm,string,uint64	proc fwdArm(buf: string; fileOff: uint64): string		436
+nim	encodeRarMemberFiltered	archive/formats/rarenc.html#encodeRarMemberFiltered,openArray[byte],int,openArray[RarFilterSpec],int	proc encodeRarMemberFiltered(data: openArray[byte]; meth: int; dictSize = rarEncDict;\n                        filters: openArray[RarFilterSpec] = []; algoVer = 0): string		664
+nim	encodeRarMember	archive/formats/rarenc.html#encodeRarMember,openArray[byte],int	proc encodeRarMember(data: openArray[byte]; meth: int; dictSize = rarEncDict): string		806
+nim	rarSolidGroupCap	archive/formats/rarenc.html#rarSolidGroupCap	const rarSolidGroupCap		813
+nim	SolidFileInput	archive/formats/rarenc.html#SolidFileInput	object SolidFileInput		819
+nim	SolidFilePacked	archive/formats/rarenc.html#SolidFilePacked	object SolidFilePacked		823
+nim	encodeSolidGroup	archive/formats/rarenc.html#encodeSolidGroup,openArray[SolidFileInput],int,int	proc encodeSolidGroup(files: openArray[SolidFileInput]; meth: int;\n                 dictSize = rarEncDict; algoVer = 0): seq[SolidFilePacked]		828
+nim	rarCompInfo	archive/formats/rarenc.html#rarCompInfo,int	proc rarCompInfo(meth: int; dictSize = rarEncDict): uint64		1017
+nim	rarCompInfo70	archive/formats/rarenc.html#rarCompInfo70,int	proc rarCompInfo70(meth: int; dictSize = rarEncDict): uint64		1036

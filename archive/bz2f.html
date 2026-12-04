@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -66,6 +72,11 @@
   base*: pointer
   totalBits*: int
   pos*: int">BzBits</a></li>
+<li><a class="reference" href="#BzBlockScratch" title="BzBlockScratch = object
+  syms*: seq[int]
+  vals*: seq[byte]
+  perm*: seq[uint32]
+  outp*: seq[byte]">BzBlockScratch</a></li>
 <li><a class="reference" href="#BzWriter" title="BzWriter = object
   dst*: Output">BzWriter</a></li>
 <li><a class="reference" href="#HuffDec" title="HuffDec = object
@@ -99,6 +110,12 @@
   <li><a class="reference" href="#bwtDecode%2Cseq%5Bbyte%5D%2Cint" title="bwtDecode(buf: var seq[byte]; origin: int)">bwtDecode(buf: var seq[byte]; origin: int)</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">bwtDecodeReuse
+  <li><a class="reference" href="#bwtDecodeReuse%2Cseq%5Bbyte%5D%2Cint%2Cseq%5Buint32%5D%2Cseq%5Bbyte%5D" title="bwtDecodeReuse(buf: var seq[byte]; origin: int; perm: var seq[uint32];
+               outp: var seq[byte])">bwtDecodeReuse(buf: var seq[byte]; origin: int; perm: var seq[uint32];
+               outp: var seq[byte])</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">bwtEncode
   <li><a class="reference" href="#bwtEncode%2CopenArray%5Bbyte%5D" title="bwtEncode(buf: openArray[byte]): tuple[outp: seq[byte], origin: int]">bwtEncode(buf: openArray[byte]): tuple[outp: seq[byte], origin: int]</a></li>
 
@@ -113,6 +130,10 @@
 </ul>
 <ul class="simple nested-toc-section">bz2Decompress
   <li><a class="reference" href="#bz2Decompress%2Cstring" title="bz2Decompress(data: string): string">bz2Decompress(data: string): string</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">bz2DecompressFile
+  <li><a class="reference" href="#bz2DecompressFile%2Cstring%2Cstring" title="bz2DecompressFile(srcPath, dstPath: string)">bz2DecompressFile(srcPath, dstPath: string)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">bz2DecompressInto
@@ -160,6 +181,12 @@
   <li><a class="reference" href="#mtfDecodeSyms%2CopenArray%5Bint%5D%2CopenArray%5Bbyte%5D%2Cint" title="mtfDecodeSyms(syms: openArray[int]; dict: openArray[byte]; blkSize: int): seq[
     byte]">mtfDecodeSyms(syms: openArray[int]; dict: openArray[byte]; blkSize: int): seq[
     byte]</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">mtfDecodeSymsReuse
+  <li><a class="reference" href="#mtfDecodeSymsReuse%2CopenArray%5Bint%5D%2CopenArray%5Bbyte%5D%2Cint%2Cseq%5Bbyte%5D" title="mtfDecodeSymsReuse(syms: openArray[int]; dict: openArray[byte]; blkSize: int;
+                   outVals: var seq[byte])">mtfDecodeSymsReuse(syms: openArray[int]; dict: openArray[byte]; blkSize: int;
+                   outVals: var seq[byte])</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">mtfEncodeIdx
@@ -240,6 +267,18 @@
   <dd>
     
     
+    
+  </dd>
+</div>
+<div id="BzBlockScratch">
+  <dt><pre><a href="#BzBlockScratch"><span class="Identifier">BzBlockScratch</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
+  <span class="Identifier">syms</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">int</span><span class="Other">]</span>
+  <span class="Identifier">vals</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span>
+  <span class="Identifier">perm</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">uint32</span><span class="Other">]</span>
+  <span class="Identifier">outp</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span></pre></dt>
+  <dd>
+    
+    Reused per-block working buffers for file streaming decode. Capacities grow to the largest block seen (≤900KB block → syms ≤7.2MB ints, vals/perm/outp ≤ ~4.5MB) and are retained: no per-block allocation churn, so the ZCT never stacks multiple blocks' garbage. Capped by the format's max block size, never by file size.
     
   </dd>
 </div>
@@ -326,6 +365,19 @@
 </div>
 
 </div>
+<div id="bwtDecodeReuse-procs-all">
+  <div id="bwtDecodeReuse,seq[byte],int,seq[uint32],seq[byte]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#bwtDecodeReuse%2Cseq%5Bbyte%5D%2Cint%2Cseq%5Buint32%5D%2Cseq%5Bbyte%5D"><span class="Identifier">bwtDecodeReuse</span></a><span class="Other">(</span><span class="Identifier">buf</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">origin</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">perm</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">uint32</span><span class="Other">]</span><span class="Other">;</span>
+                    <span class="Identifier">outp</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">Bz2Error</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    LF-mapping inversion with caller-provided working buffers (reused across blocks; capacities retained). Same semantics as bwtDecode.
+    
+  </dd>
+</div>
+
+</div>
 <div id="bwtEncode-procs-all">
   <div id="bwtEncode,openArray[byte]">
   <dt><pre><span class="Keyword">proc</span> <a href="#bwtEncode%2CopenArray%5Bbyte%5D"><span class="Identifier">bwtEncode</span></a><span class="Other">(</span><span class="Identifier">buf</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span><span class="Other">:</span> <span class="Keyword">tuple</span><span class="Other">[</span><span class="Identifier">outp</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">origin</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">]</span> {.
@@ -369,6 +421,19 @@
   <dd>
     
     Convenience: decompress to a fresh string.
+    
+  </dd>
+</div>
+
+</div>
+<div id="bz2DecompressFile-procs-all">
+  <div id="bz2DecompressFile,string,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#bz2DecompressFile%2Cstring%2Cstring"><span class="Identifier">bz2DecompressFile</span></a><span class="Other">(</span><span class="Identifier">srcPath</span><span class="Other">,</span> <span class="Identifier">dstPath</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteDirEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Streaming file-to-file decompress with bounded memory: 64KB input buffer + ≤900KB per-block scratch (reused, capped at 1MB), flushed to disk after each block. No full compressed or uncompressed holding. Preserves Bz2Error checks (per-block and stream CRCs). Partial output deleted on failure.
     
   </dd>
 </div>
@@ -513,6 +578,19 @@
 </div>
 
 </div>
+<div id="mtfDecodeSymsReuse-procs-all">
+  <div id="mtfDecodeSymsReuse,openArray[int],openArray[byte],int,seq[byte]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#mtfDecodeSymsReuse%2CopenArray%5Bint%5D%2CopenArray%5Bbyte%5D%2Cint%2Cseq%5Bbyte%5D"><span class="Identifier">mtfDecodeSymsReuse</span></a><span class="Other">(</span><span class="Identifier">syms</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><span class="Identifier">int</span><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">dict</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">;</span>
+                        <span class="Identifier">blkSize</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">outVals</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">seq</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">Bz2Error</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    MTF+RLE2 decode into a reusable buffer (setLen(0) first, capacity retained across blocks so repeated blocks never reallocate). Same semantics as mtfDecodeSyms; see it for the format details.
+    
+  </dd>
+</div>
+
+</div>
 <div id="mtfEncodeIdx-procs-all">
   <div id="mtfEncodeIdx,array[,byte],int,byte">
   <dt><pre><span class="Keyword">proc</span> <a href="#mtfEncodeIdx%2Carray%5B%2Cbyte%5D%2Cint%2Cbyte"><span class="Identifier">mtfEncodeIdx</span></a><span class="Other">(</span><span class="Identifier">dict</span><span class="Other">:</span> <span class="Keyword">var</span> <span class="Identifier">array</span><span class="Other">[</span><span class="DecNumber">256</span><span class="Other">,</span> <span class="Identifier">byte</span><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">dictLen</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span> <span class="Identifier">val</span><span class="Other">:</span> <span class="Identifier">byte</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">int</span> {.
@@ -628,7 +706,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:21 UTC</small>
       </div>
     </div>
   </div>

@@ -1,7 +1,14 @@
 nimTitle	zipfile	archive/zipfile.html	module archive/zipfile		0
-nim	ZipError	archive/zipfile.html#ZipError	object ZipError		14
-nim	ZipEntry	archive/zipfile.html#ZipEntry	object ZipEntry		28
-nim	ZipReader	archive/zipfile.html#ZipReader	object ZipReader		41
-nim	entryBytes	archive/zipfile.html#entryBytes,ZipEntry	proc entryBytes(e: ZipEntry): Span		44
-nim	openZip	archive/zipfile.html#openZip,Input	proc openZip(inp: Input): ZipReader		102
-nim	writeZip	archive/zipfile.html#writeZip,openArray[ZipEntry],Output	proc writeZip(entries: openArray[ZipEntry]; dst: Output)		209
+nim	ZipError	archive/zipfile.html#ZipError	object ZipError		19
+nim	ZipEntry	archive/zipfile.html#ZipEntry	object ZipEntry		32
+nim	ZipReader	archive/zipfile.html#ZipReader	object ZipReader		55
+nim	entryContent	archive/zipfile.html#entryContent,ZipEntry	proc entryContent(e: ZipEntry): Input		58
+nim	writeEntryToFile	archive/zipfile.html#writeEntryToFile,ZipEntry,File,Output	proc writeEntryToFile(e: ZipEntry; f: File; scratch: Output)		101
+nim	streamStoredRangeToFile	archive/zipfile.html#streamStoredRangeToFile,File,File,string,int,int,uint32,string	proc streamStoredRangeToFile(rf, wf: File; inBuf: var string;\n                        compLen, expectLen: int; expectCrc: uint32;\n                        entryName: string)		156
+nim	streamStoredRangeToFilePooled	archive/zipfile.html#streamStoredRangeToFilePooled,File,File,PooledBuffer[byte],int,int,uint32,string	proc streamStoredRangeToFilePooled(rf, wf: File; pool: var PooledBuffer[byte];\n                              compLen, expectLen: int; expectCrc: uint32;\n                              entryName: string)		188
+nim	streamDeflatedRangeToFile	archive/zipfile.html#streamDeflatedRangeToFile,File,int,File,Output,string,int,uint32,string	proc streamDeflatedRangeToFile(rf: File; compLen: int; wf: File; scratch: Output;\n                          inBuf: var string; expectLen: int; expectCrc: uint32;\n                          entryName: string)		224
+nim	streamDeflatedRangeToFilePooled	archive/zipfile.html#streamDeflatedRangeToFilePooled,File,int,File,Output,PooledBuffer[byte],int,uint32,string	proc streamDeflatedRangeToFilePooled(rf: File; compLen: int; wf: File;\n                                scratch: Output; pool: var PooledBuffer[byte];\n                                expectLen: int; expectCrc: uint32;\n                                entryName: string)		241
+nim	entryOpener	archive/zipfile.html#entryOpener,ZipEntry	proc entryOpener(e: ZipEntry): proc (): Input {.closure.}		258
+nim	materializeEntry	archive/zipfile.html#materializeEntry,ZipEntry	proc materializeEntry(e: ZipEntry): ZipEntry		264
+nim	openZip	archive/zipfile.html#openZip,Input	proc openZip(inp: Input): ZipReader		333
+nim	writeZip	archive/zipfile.html#writeZip,openArray[ZipEntry],Output	proc writeZip(entries: openArray[ZipEntry]; dst: Output)		414

@@ -1,0 +1,27 @@
+nimTitle	rarcodec	archive/formats/rarcodec.html	module archive/formats/rarcodec		0
+nim	RarCodecError	archive/formats/rarcodec.html#RarCodecError	object RarCodecError		18
+nim	rarMainSyms	archive/formats/rarcodec.html#rarMainSyms	const rarMainSyms		21
+nim	rarDistSyms50	archive/formats/rarcodec.html#rarDistSyms50	const rarDistSyms50		22
+nim	rarDistSyms70	archive/formats/rarcodec.html#rarDistSyms70	const rarDistSyms70		23
+nim	rarAlignSyms	archive/formats/rarcodec.html#rarAlignSyms	const rarAlignSyms		24
+nim	rarLenSyms	archive/formats/rarcodec.html#rarLenSyms	const rarLenSyms		25
+nim	rarLevelSyms	archive/formats/rarcodec.html#rarLevelSyms	const rarLevelSyms		26
+nim	rarMaxCodeLen	archive/formats/rarcodec.html#rarMaxCodeLen	const rarMaxCodeLen		27
+nim	rarMaxFilters	archive/formats/rarcodec.html#rarMaxFilters	const rarMaxFilters		28
+nim	rarMaxFilterLen	archive/formats/rarcodec.html#rarMaxFilterLen	const rarMaxFilterLen		29
+nim	rarBonusDist1	archive/formats/rarcodec.html#rarBonusDist1	const rarBonusDist1		30
+nim	rarBonusDist2	archive/formats/rarcodec.html#rarBonusDist2	const rarBonusDist2		31
+nim	rarBonusDist3	archive/formats/rarcodec.html#rarBonusDist3	const rarBonusDist3		32
+nim	rarFastBits	archive/formats/rarcodec.html#rarFastBits	const rarFastBits		77
+nim	buildHuff	archive/formats/rarcodec.html#buildHuff,openArray[int]	proc buildHuff(lengths: openArray[int]): HuffTable		89
+nim	decodeSym	archive/formats/rarcodec.html#decodeSym,HuffTable,BitReader	proc decodeSym(t: HuffTable; br: var BitReader): int		130
+nim	RarFilter	archive/formats/rarcodec.html#RarFilter	object RarFilter		233
+nim	applyDelta	archive/formats/rarcodec.html#applyDelta,string,int,int,int	proc applyDelta(data: var string; start: int; len: int; channels: int)		262
+nim	applyE8	archive/formats/rarcodec.html#applyE8,string,int,int,uint64,bool	proc applyE8(data: var string; start: int; len: int; fileStart: uint64; e9: bool)		296
+nim	applyArm	archive/formats/rarcodec.html#applyArm,string,int,int,uint64	proc applyArm(data: var string; start: int; len: int; fileStart: uint64)		315
+nim	UnpackState	archive/formats/rarcodec.html#UnpackState	type UnpackState		345
+nim	resetUnpack	archive/formats/rarcodec.html#resetUnpack,UnpackState,int,int	proc resetUnpack(st: UnpackState; dictSize, algoVer: int)		358
+nim	decodeMember	archive/formats/rarcodec.html#decodeMember,UnpackState,pointer,int,uint64,int	proc decodeMember(st: UnpackState; data: pointer; dataLen: int; outLimit: uint64;\n             algoVer: int): string		451
+nim	rarFileStageCap	archive/formats/rarcodec.html#rarFileStageCap	const rarFileStageCap		577
+nim	decodeRarMemberToFile	archive/formats/rarcodec.html#decodeRarMemberToFile,UnpackState,pointer,int,uint64,int,File,PooledBuffer[byte]	proc decodeRarMemberToFile(st: UnpackState; data: pointer; dataLen: int;\n                      outLimit: uint64; algoVer: int; wf: File;\n                      stage: var PooledBuffer[byte]): tuple[bytes: uint64,\n    crc: uint32, filters: seq[RarFilter]]		696
+nim	applyRarFiltersToFile	archive/formats/rarcodec.html#applyRarFiltersToFile,File,seq[RarFilter],PooledBuffer[byte]	proc applyRarFiltersToFile(wf: File; filters: seq[RarFilter];\n                      scratch: var PooledBuffer[byte]): uint32		833

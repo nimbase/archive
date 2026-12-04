@@ -1,0 +1,6 @@
+nimTitle	szlzma	archive/formats/szlzma.html	module archive/formats/szlzma		0
+nim	LzmaError	archive/formats/szlzma.html#LzmaError	object LzmaError		15
+nim	dictSizeFromLzma2Prop	archive/formats/szlzma.html#dictSizeFromLzma2Prop,byte	proc dictSizeFromLzma2Prop(b: byte): int		21
+nim	parseLzma1Props	archive/formats/szlzma.html#parseLzma1Props,string	proc parseLzma1Props(props: string): tuple[lc, lp, pb, dict: int]		33
+nim	lzma1Decode	archive/formats/szlzma.html#lzma1Decode,string,string,int,int	proc lzma1Decode(props: string; pack: string; outLen: int; maxDict: int): string		395
+nim	lzma2Decode	archive/formats/szlzma.html#lzma2Decode,string,int,byte,int	proc lzma2Decode(pack: string; unpackSize: int; dictProp: byte; maxDict: int): string		415

@@ -1,7 +1,14 @@
 nimTitle	gzipf	archive/gzipf.html	module archive/gzipf		0
-nim	GzipError	archive/gzipf.html#GzipError	object GzipError		10
-nim	gzipCompressInto	archive/gzipf.html#gzipCompressInto,Input,Output,int	proc gzipCompressInto(inp: Input; output: Output; level = 6)		17
-nim	gzipCompress	archive/gzipf.html#gzipCompress,string,int	proc gzipCompress(data: string; level = 6): string		42
-nim	gzipDecompressInto	archive/gzipf.html#gzipDecompressInto,Input,Output	proc gzipDecompressInto(inp: Input; output: Output; multistream = true)		49
-nim	gzipDecompress	archive/gzipf.html#gzipDecompress,string	proc gzipDecompress(data: string; multistream = true): string		124
-nim	gzipMagic	archive/gzipf.html#gzipMagic,Input	proc gzipMagic(inp: Input): bool		131
+nim	GzipError	archive/gzipf.html#GzipError	object GzipError		12
+nim	GzipStream	archive/gzipf.html#GzipStream	object GzipStream		25
+nim	openGzipStream	archive/gzipf.html#openGzipStream,GzipStream,Output,int	proc openGzipStream(s: var GzipStream; output: Output; level = 6)		37
+nim	writeGzip	archive/gzipf.html#writeGzip,GzipStream,pointer,int	proc writeGzip(s: var GzipStream; p: pointer; n: int)		57
+nim	writeGzip	archive/gzipf.html#writeGzip,GzipStream,openArray[byte]	proc writeGzip(s: var GzipStream; data: openArray[byte])		65
+nim	finishGzip	archive/gzipf.html#finishGzip,GzipStream	proc finishGzip(s: var GzipStream)		70
+nim	gzipCompressInto	archive/gzipf.html#gzipCompressInto,Input,Output,int	proc gzipCompressInto(inp: Input; output: Output; level = 6)		79
+nim	gzipCompress	archive/gzipf.html#gzipCompress,string,int	proc gzipCompress(data: string; level = 6): string		100
+nim	gzipDecompressInto	archive/gzipf.html#gzipDecompressInto,Input,Output	proc gzipDecompressInto(inp: Input; output: Output; multistream = true)		107
+nim	gzipDecompress	archive/gzipf.html#gzipDecompress,string	proc gzipDecompress(data: string; multistream = true): string		182
+nim	gzipDecompressFile	archive/gzipf.html#gzipDecompressFile,string,string	proc gzipDecompressFile(srcPath, dstPath: string; multistream = true)		189
+nim	gzipMagic	archive/gzipf.html#gzipMagic,Input	proc gzipMagic(inp: Input): bool		316
+nimgrp	writegzip	archive/gzipf.html#writeGzip-procs-all	proc		57

@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -66,8 +72,30 @@
                   ## (nil as empty string means success).
   result*: proc (err: string) {.closure.}">ArchiveAsyncJob</a></li>
 <li><a class="reference" href="#ArchiveContext" title="ArchiveContext = object
-  cancelled*: ptr bool">ArchiveContext</a></li>
+  cancelled*: ptr bool ## Optional abort flag, checked at loop heads. Set it from another
+                       ## thread or from inside `progress` to stop early.
+  progress*: ProgressCallback ## Optional per-entry progress hook, nil by default (no overhead).
+                              ## Fires synchronously in the caller's thread as each entry starts;
+                              ## capturing locals is safe since it never escapes. Abort by
+                              ## setting `cancelled` from inside.
+  maxRarDictBytes*: int = 67108864 ## Cap on a RAR5/7.0 declared dictionary before any window is
+                                   ## allocated. Archives above this fail with ArchiveError instead
+                                   ## of allocating. Tunable per call; 0 means no cap (not recommended).
+  maxRarUnpackedBytes*: int64 = 4294967296 ## Cap on a single RAR entry's unpacked size. Bounds one-shot
+                                           ## extraction; streaming to-disk paths enforce it while copying.
+                                           ## 0 means no cap.
+  max7zHeaderBytes*: int = 67108864 ## Cap on the 7z header database size. Larger headers raise instead
+                                    ## of allocating (likely corrupt/malicious). 0 means no cap.
+  max7zUnpackedBytes*: int64 = 4294967296 ## Cap on a single 7z substream's unpacked size. 0 means no cap.
+  max7zDictBytes*: int = 67108864 ## Cap on a 7z coder's declared dictionary before the LZMA phase
+                                  ## allocates a window. Archives above this fail instead of
+                                  ## allocating. Tunable per call; 0 means no cap (not recommended).">ArchiveContext</a></li>
 <li><a class="reference" href="#ArchiveError" title="ArchiveError = object of CatchableError">ArchiveError</a></li>
+<li><a class="reference" href="#ArchiveFormat" title="ArchiveFormat = enum
+  afTar = &quot;.tar&quot;, afZip = &quot;.zip&quot;, afRar = &quot;.rar&quot;, af7z = &quot;.7z&quot;">ArchiveFormat</a></li>
+<li><a class="reference" href="#CompressionFormat" title="CompressionFormat = enum
+  cfGz = &quot;.gz&quot;, cfZlib = &quot;.zz&quot;, ## zlib framing
+  cfLz4 = &quot;.lz4&quot;, cfBz2 = &quot;.bz2&quot;, cfBrotli = &quot;.br&quot;">CompressionFormat</a></li>
 <li><a class="reference" href="#FileHandler" title="FileHandler = proc (ctx: ArchiveContext; info: FileInfo) {.closure.}">FileHandler</a></li>
 <li><a class="reference" href="#FileInfo" title="FileInfo = object
   meta*: FileMeta ## The file header as used/provided by the archive format.
@@ -95,7 +123,19 @@
 <li><a class="reference" href="#MatchResult" title="MatchResult = object
   byName*: bool
   byStream*: bool">MatchResult</a></li>
+<li><a class="reference" href="#MediaType" title="MediaType = enum
+  mtTar = &quot;application/x-tar&quot;, mtZip = &quot;application/zip&quot;,
+  mtRar = &quot;application/x-rar&quot;, mt7z = &quot;application/x-7z-compressed&quot;,
+  mtGz = &quot;application/gzip&quot;, mtZlib = &quot;application/zlib&quot;,
+  mtLz4 = &quot;application/x-lz4&quot;, mtBz2 = &quot;application/x-bzip2&quot;,
+  mtBrotli = &quot;application/x-br&quot;">MediaType</a></li>
 <li><a class="reference" href="#NoMatchError" title="NoMatchError = object of ArchiveError">NoMatchError</a></li>
+<li><a class="reference" href="#ProgressCallback" title="ProgressCallback = proc (info: ProgressInfo) {.closure.}">ProgressCallback</a></li>
+<li><a class="reference" href="#ProgressInfo" title="ProgressInfo = object
+  path*: string              ## archive path of the entry
+  index*: int                ## 0-based sequence number of this entry
+  total*: int                ## total entries, or -1 when unknown upfront (extract)
+  size*: int64               ## entry size in bytes, or -1 when unknown">ProgressInfo</a></li>
 <li><a class="reference" href="#SkipAll" title="SkipAll = object of ArchiveError">SkipAll</a></li>
 <li><a class="reference" href="#SkipDir" title="SkipDir = object of ArchiveError">SkipDir</a></li>
 
@@ -117,7 +157,11 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#12" id="62">Procs</a></summary>
     <ul class="simple simple-toc-section">
-      <ul class="simple nested-toc-section">cancelled
+      <ul class="simple nested-toc-section">baseNameV
+  <li><a class="reference" href="#baseNameV%2Cstring" title="baseNameV(path: string): string">baseNameV(path: string): string</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">cancelled
   <li><a class="reference" href="#cancelled%2CArchiveContext" title="cancelled(ctx: ArchiveContext): bool">cancelled(ctx: ArchiveContext): bool</a></li>
 
 </ul>
@@ -149,6 +193,11 @@
   <li><a class="reference" href="#matched%2CMatchResult" title="matched(mr: MatchResult): bool">matched(mr: MatchResult): bool</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">mediaTypeOf
+  <li><a class="reference" href="#mediaTypeOf%2CArchiveFormat" title="mediaTypeOf(fmt: ArchiveFormat): MediaType">mediaTypeOf(fmt: ArchiveFormat): MediaType</a></li>
+<li><a class="reference" href="#mediaTypeOf%2CCompressionFormat" title="mediaTypeOf(fmt: CompressionFormat): MediaType">mediaTypeOf(fmt: CompressionFormat): MediaType</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">mode
   <li><a class="reference" href="#mode%2CFileInfo" title="mode(f: FileInfo): int">mode(f: FileInfo): int</a></li>
 
@@ -163,6 +212,10 @@
 </ul>
 <ul class="simple nested-toc-section">noAttrMeta
   <li><a class="reference" href="#noAttrMeta%2CFileMeta" title="noAttrMeta(m: FileMeta): FileMeta">noAttrMeta(m: FileMeta): FileMeta</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">reportProgress
+  <li><a class="reference" href="#reportProgress%2CArchiveContext%2Cstring%2Cint%2Cint%2Cint64" title="reportProgress(ctx: ArchiveContext; path: string; index, total: int; size: int64)">reportProgress(ctx: ArchiveContext; path: string; index, total: int; size: int64)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">size
@@ -217,10 +270,27 @@
 </div>
 <div id="ArchiveContext">
   <dt><pre><a href="#ArchiveContext"><span class="Identifier">ArchiveContext</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
-  <span class="Identifier">cancelled</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">ptr</span> <span class="Identifier">bool</span></pre></dt>
+  <span class="Identifier">cancelled</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">ptr</span> <span class="Identifier">bool</span> <span class="Comment">## Optional abort flag, checked at loop heads. Set it from another</span>
+                       <span class="Comment">## thread or from inside `progress` to stop early.</span>
+  <span class="Identifier">progress</span><span class="Operator">*</span><span class="Other">:</span> <a href="#ProgressCallback"><span class="Identifier">ProgressCallback</span></a> <span class="Comment">## Optional per-entry progress hook, nil by default (no overhead).</span>
+                              <span class="Comment">## Fires synchronously in the caller's thread as each entry starts;</span>
+                              <span class="Comment">## capturing locals is safe since it never escapes. Abort by</span>
+                              <span class="Comment">## setting `cancelled` from inside.</span>
+  <span class="Identifier">maxRarDictBytes</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span> <span class="Other">=</span> <span class="DecNumber">67108864</span> <span class="Comment">## Cap on a RAR5/7.0 declared dictionary before any window is</span>
+                                   <span class="Comment">## allocated. Archives above this fail with ArchiveError instead</span>
+                                   <span class="Comment">## of allocating. Tunable per call; 0 means no cap (not recommended).</span>
+  <span class="Identifier">maxRarUnpackedBytes</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int64</span> <span class="Other">=</span> <span class="DecNumber">4294967296</span> <span class="Comment">## Cap on a single RAR entry's unpacked size. Bounds one-shot</span>
+                                           <span class="Comment">## extraction; streaming to-disk paths enforce it while copying.</span>
+                                           <span class="Comment">## 0 means no cap.</span>
+  <span class="Identifier">max7zHeaderBytes</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span> <span class="Other">=</span> <span class="DecNumber">67108864</span> <span class="Comment">## Cap on the 7z header database size. Larger headers raise instead</span>
+                                    <span class="Comment">## of allocating (likely corrupt/malicious). 0 means no cap.</span>
+  <span class="Identifier">max7zUnpackedBytes</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int64</span> <span class="Other">=</span> <span class="DecNumber">4294967296</span> <span class="Comment">## Cap on a single 7z substream's unpacked size. 0 means no cap.</span>
+  <span class="Identifier">max7zDictBytes</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span> <span class="Other">=</span> <span class="DecNumber">67108864</span> <span class="Comment">## Cap on a 7z coder's declared dictionary before the LZMA phase</span>
+                                  <span class="Comment">## allocates a window. Archives above this fail instead of</span>
+                                  <span class="Comment">## allocating. Tunable per call; 0 means no cap (not recommended).</span></pre></dt>
   <dd>
     
-    Minimal cancellation token replacing Go's context.Context.
+    Per-call configuration replacing Go's context.Context. Passed by value everywhere; no shared state, so every proc taking one is safe to call from any thread.
     
   </dd>
 </div>
@@ -229,6 +299,25 @@
   <dd>
     
     
+    
+  </dd>
+</div>
+<div id="ArchiveFormat">
+  <dt><pre><a href="#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a> <span class="Other">=</span> <span class="Keyword">enum</span>
+  <span class="Identifier">afTar</span> <span class="Other">=</span> <span class="StringLit">&quot;.tar&quot;</span><span class="Other">,</span> <span class="Identifier">afZip</span> <span class="Other">=</span> <span class="StringLit">&quot;.zip&quot;</span><span class="Other">,</span> <span class="Identifier">afRar</span> <span class="Other">=</span> <span class="StringLit">&quot;.rar&quot;</span><span class="Other">,</span> <span class="Identifier">af7z</span> <span class="Other">=</span> <span class="StringLit">&quot;.7z&quot;</span></pre></dt>
+  <dd>
+    
+    Archival formats (each also extracts): same string-enum pattern.
+    
+  </dd>
+</div>
+<div id="CompressionFormat">
+  <dt><pre><a href="#CompressionFormat"><span class="Identifier">CompressionFormat</span></a> <span class="Other">=</span> <span class="Keyword">enum</span>
+  <span class="Identifier">cfGz</span> <span class="Other">=</span> <span class="StringLit">&quot;.gz&quot;</span><span class="Other">,</span> <span class="Identifier">cfZlib</span> <span class="Other">=</span> <span class="StringLit">&quot;.zz&quot;</span><span class="Other">,</span> <span class="Comment">## zlib framing</span>
+  <span class="Identifier">cfLz4</span> <span class="Other">=</span> <span class="StringLit">&quot;.lz4&quot;</span><span class="Other">,</span> <span class="Identifier">cfBz2</span> <span class="Other">=</span> <span class="StringLit">&quot;.bz2&quot;</span><span class="Other">,</span> <span class="Identifier">cfBrotli</span> <span class="Other">=</span> <span class="StringLit">&quot;.br&quot;</span></pre></dt>
+  <dd>
+    
+    Compression-only formats. The enum carries its own wire string: <tt class="docutils literal"><span class="pre"><span class="Operator">$</span><span class="Identifier">fmt</span></span></tt> is the canonical extension. Compression and archival formats are distinct types, so mixing them up (e.g. passing an archive to <tt class="docutils literal"><span class="pre"><span class="Identifier">decompress</span></span></tt>) fails at compile time, not at runtime. Append-only: new formats go at the end to keep ord values stable.
     
   </dd>
 </div>
@@ -308,11 +397,44 @@
     
   </dd>
 </div>
+<div id="MediaType">
+  <dt><pre><a href="#MediaType"><span class="Identifier">MediaType</span></a> <span class="Other">=</span> <span class="Keyword">enum</span>
+  <span class="Identifier">mtTar</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-tar&quot;</span><span class="Other">,</span> <span class="Identifier">mtZip</span> <span class="Other">=</span> <span class="StringLit">&quot;application/zip&quot;</span><span class="Other">,</span>
+  <span class="Identifier">mtRar</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-rar&quot;</span><span class="Other">,</span> <span class="Identifier">mt7z</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-7z-compressed&quot;</span><span class="Other">,</span>
+  <span class="Identifier">mtGz</span> <span class="Other">=</span> <span class="StringLit">&quot;application/gzip&quot;</span><span class="Other">,</span> <span class="Identifier">mtZlib</span> <span class="Other">=</span> <span class="StringLit">&quot;application/zlib&quot;</span><span class="Other">,</span>
+  <span class="Identifier">mtLz4</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-lz4&quot;</span><span class="Other">,</span> <span class="Identifier">mtBz2</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-bzip2&quot;</span><span class="Other">,</span>
+  <span class="Identifier">mtBrotli</span> <span class="Other">=</span> <span class="StringLit">&quot;application/x-br&quot;</span></pre></dt>
+  <dd>
+    
+    Canonical MIME types, same string-enum pattern as the formats.
+    
+  </dd>
+</div>
 <div id="NoMatchError">
   <dt><pre><a href="#NoMatchError"><span class="Identifier">NoMatchError</span></a> <span class="Other">=</span> <span class="Keyword">object</span> <span class="Keyword">of</span> <a href="#ArchiveError"><span class="Identifier">ArchiveError</span></a></pre></dt>
   <dd>
     
     
+    
+  </dd>
+</div>
+<div id="ProgressCallback">
+  <dt><pre><a href="#ProgressCallback"><span class="Identifier">ProgressCallback</span></a> <span class="Other">=</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">info</span><span class="Other">:</span> <a href="#ProgressInfo"><span class="Identifier">ProgressInfo</span></a><span class="Other">)</span> {.<span class="Identifier">closure</span>.}</pre></dt>
+  <dd>
+    
+    Receives one <tt class="docutils literal"><span class="pre"><span class="Identifier">ProgressInfo</span></span></tt> per entry. See <tt class="docutils literal"><span class="pre"><span class="Identifier">ArchiveContext</span></span></tt>.
+    
+  </dd>
+</div>
+<div id="ProgressInfo">
+  <dt><pre><a href="#ProgressInfo"><span class="Identifier">ProgressInfo</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
+  <span class="Identifier">path</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>              <span class="Comment">## archive path of the entry</span>
+  <span class="Identifier">index</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>                <span class="Comment">## 0-based sequence number of this entry</span>
+  <span class="Identifier">total</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int</span>                <span class="Comment">## total entries, or -1 when unknown upfront (extract)</span>
+  <span class="Identifier">size</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">int64</span>               <span class="Comment">## entry size in bytes, or -1 when unknown</span></pre></dt>
+  <dd>
+    
+    One progress tick: the entry about to be processed.
     
   </dd>
 </div>
@@ -368,7 +490,18 @@
 <div class="section" id="12">
   <h1><a class="toc-backref" href="#12">Procs</a></h1>
   <dl class="item">
-    <div id="cancelled-procs-all">
+    <div id="baseNameV-procs-all">
+  <div id="baseNameV,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#baseNameV%2Cstring"><span class="Identifier">baseNameV</span></a><span class="Other">(</span><span class="Identifier">path</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Basename over <tt class="docutils literal"><span class="pre"><span class="Operator">/</span></span></tt>-separated virtual paths (archive entry names). Pure string op, identical on every platform — unlike <tt class="docutils literal"><span class="pre"><span class="Identifier">lastPathPart</span></span></tt>, which is drive-aware on Windows (<tt class="docutils literal"><span class="pre"><span class="Identifier">lastPathPart</span><span class="Punctuation">(</span><span class="StringLit">&quot;C:&quot;</span><span class="Punctuation">)</span> <span class="Operator">==</span> <span class="StringLit">&quot;&quot;</span></span></tt> there, <tt class="docutils literal"><span class="pre"><span class="StringLit">&quot;C:&quot;</span></span></tt> everywhere else) and must only touch real disk paths.
+    
+  </dd>
+</div>
+
+</div>
+<div id="cancelled-procs-all">
   <div id="cancelled,ArchiveContext">
   <dt><pre><span class="Keyword">proc</span> <a href="#cancelled%2CArchiveContext"><span class="Identifier">cancelled</span></a><span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">bool</span> {.<span class="Identifier">inline</span><span class="Other">,</span> <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
     <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
@@ -460,6 +593,27 @@
 </div>
 
 </div>
+<div id="mediaTypeOf-procs-all">
+  <div id="mediaTypeOf,ArchiveFormat">
+  <dt><pre><span class="Keyword">proc</span> <a href="#mediaTypeOf%2CArchiveFormat"><span class="Identifier">mediaTypeOf</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#MediaType"><span class="Identifier">MediaType</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Same, for archival formats (overload resolves on static type).
+    
+  </dd>
+</div>
+<div id="mediaTypeOf,CompressionFormat">
+  <dt><pre><span class="Keyword">proc</span> <a href="#mediaTypeOf%2CCompressionFormat"><span class="Identifier">mediaTypeOf</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#MediaType"><span class="Identifier">MediaType</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Exhaustive case (not a table): the compiler rejects a missing format, and there is no runtime state to share between threads.
+    
+  </dd>
+</div>
+
+</div>
 <div id="mode-procs-all">
   <div id="mode,FileInfo">
   <dt><pre><span class="Keyword">proc</span> <a href="#mode%2CFileInfo"><span class="Identifier">mode</span></a><span class="Other">(</span><span class="Identifier">f</span><span class="Other">:</span> <a href="#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">int</span> {.<span class="Identifier">inline</span><span class="Other">,</span> <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
@@ -499,6 +653,19 @@
   <dd>
     
     Zero dst attributes except name/size/type/permissions (port of noAttrFileInfo).
+    
+  </dd>
+</div>
+
+</div>
+<div id="reportProgress-procs-all">
+  <div id="reportProgress,ArchiveContext,string,int,int,int64">
+  <dt><pre><span class="Keyword">proc</span> <a href="#reportProgress%2CArchiveContext%2Cstring%2Cint%2Cint%2Cint64"><span class="Identifier">reportProgress</span></a><span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">path</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">index</span><span class="Other">,</span> <span class="Identifier">total</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">;</span>
+                    <span class="Identifier">size</span><span class="Other">:</span> <span class="Identifier">int64</span><span class="Other">)</span> {.<span class="Identifier">inline</span><span class="Other">,</span> <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">Exception</span><span class="Other">]</span><span class="Other">,</span>
+                                   <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Fires <tt class="docutils literal"><span class="pre"><span class="Identifier">ctx</span><span class="Operator">.</span><span class="Identifier">progress</span></span></tt> unless nil. The indirect call is confined to this statement (synchronous, never stored), which keeps the whole call chain gcsafe for threaded use — same pattern as the <tt class="docutils literal"><span class="pre"><span class="Identifier">handle</span><span class="Punctuation">(</span><span class="Operator">...</span><span class="Punctuation">)</span></span></tt>/<tt class="docutils literal"><span class="pre"><span class="Identifier">open</span><span class="Punctuation">(</span><span class="Punctuation">)</span></span></tt> call sites.
     
   </dd>
 </div>
@@ -545,7 +712,7 @@
 <div class="section" id="19">
   <h1><a class="toc-backref" href="#19">Exports</a></h1>
   <dl class="item">
-    <a href="io.html#openInputView,Span,RootRef"><span class="Identifier">openInputView</span></a>, <a href="io.html#toInput,Output"><span class="Identifier">toInput</span></a>, <a href="io.html#take,Output"><span class="Identifier">take</span></a>, <a href="io.html#readByte,Input"><span class="Identifier">readByte</span></a>, <a href="io.html#newOutput,int"><span class="Identifier">newOutput</span></a>, <a href="io.html#MapHandle"><span class="Identifier">MapHandle</span></a>, <a href="io.html#openMap,string"><span class="Identifier">openMap</span></a>, <a href="io.html#spanLen,Span"><span class="Identifier">spanLen</span></a>, <a href="io.html#advance,Output,int"><span class="Identifier">advance</span></a>, <a href="io.html#readBytes,Input,int"><span class="Identifier">readBytes</span></a>, <a href="io.html#peek,Input,int"><span class="Identifier">peek</span></a>, <a href="io.html#writeByte,Output,"><span class="Identifier">writeByte</span></a>, <a href="io.html#spanToString,Span"><span class="Identifier">spanToString</span></a>, <a href="io.html#reserve,Output,int"><span class="Identifier">reserve</span></a>, <a href="io.html#Span"><span class="Identifier">Span</span></a>, <a href="io.html#readSpan,Input,int"><span class="Identifier">readSpan</span></a>, <a href="io.html#inputPos,Input"><span class="Identifier">inputPos</span></a>, <a href="io.html#u16le,Span,int"><span class="Identifier">u16le</span></a>, <a href="io.html#inputLen,Input"><span class="Identifier">inputLen</span></a>, <a href="io.html#IoError"><span class="Identifier">IoError</span></a>, <a href="io.html#spanEqual,Span,string"><span class="Identifier">spanEqual</span></a>, <a href="io.html#openInputFile,string"><span class="Identifier">openInputFile</span></a>, <a href="io.html#readAll,Input"><span class="Identifier">readAll</span></a>, <a href="io.html#spanAt,Input,int,int"><span class="Identifier">spanAt</span></a>, <a href="io.html#outputBytes,Output"><span class="Identifier">outputBytes</span></a>, <a href="io.html#closeMap,MapHandle"><span class="Identifier">closeMap</span></a>, <a href="io.html#close,Input"><span class="Identifier">close</span></a>, <a href="io.html#byteAt,Input,int"><span class="Identifier">byteAt</span></a>, <a href="io.html#openInputBytes,openArray[byte]"><span class="Identifier">openInputBytes</span></a>, <a href="io.html#writeBytes,Output,pointer,int"><span class="Identifier">writeBytes</span></a>, <a href="io.html#Output"><span class="Identifier">Output</span></a>, <a href="io.html#reset,Output"><span class="Identifier">reset</span></a>, <a href="io.html#remaining,Input"><span class="Identifier">remaining</span></a>, <a href="io.html#writeStr,Output,string"><span class="Identifier">writeStr</span></a>, <a href="io.html#u32le,Span,int"><span class="Identifier">u32le</span></a>, <a href="io.html#basePointer,Input"><span class="Identifier">basePointer</span></a>, <a href="io.html#skip,Input,int"><span class="Identifier">skip</span></a>, <a href="io.html#Input"><span class="Identifier">Input</span></a>, <a href="io.html#openInputString,string"><span class="Identifier">openInputString</span></a>, <a href="io.html#openInputCopy,pointer,int"><span class="Identifier">openInputCopy</span></a>, <a href="io.html#seek,Input,int"><span class="Identifier">seek</span></a>
+    <a href="io.html#Input"><span class="Identifier">Input</span></a>, <a href="io.html#IoError"><span class="Identifier">IoError</span></a>, <a href="io.html#MapHandle"><span class="Identifier">MapHandle</span></a>, <a href="io.html#MaxScratchCap"><span class="Identifier">MaxScratchCap</span></a>, <a href="io.html#Output"><span class="Identifier">Output</span></a>, <a href="io.html#ReleaseGranularity"><span class="Identifier">ReleaseGranularity</span></a>, <a href="io.html#Span"><span class="Identifier">Span</span></a>, <a href="io.html#StreamBufCap"><span class="Identifier">StreamBufCap</span></a>, <a href="io.html#StreamChunkSize"><span class="Identifier">StreamChunkSize</span></a>, <a href="io.html#StreamWindowSize"><span class="Identifier">StreamWindowSize</span></a>, <a href="io.html#advance,Output,int"><span class="Identifier">advance</span></a>, <a href="io.html#basePointer,Input"><span class="Identifier">basePointer</span></a>, <a href="io.html#byteAt,Input,int"><span class="Identifier">byteAt</span></a>, <a href="io.html#close,Input"><span class="Identifier">close</span></a>, <a href="io.html#closeMap,MapHandle"><span class="Identifier">closeMap</span></a>, <a href="io.html#copySpanToPooled,Span,PooledBuffer[byte]"><span class="Identifier">copySpanToPooled</span></a>, <a href="io.html#copyStreamToFile,Input,string"><span class="Identifier">copyStreamToFile</span></a>, <a href="io.html#ensureFixedCap,Output,int"><span class="Identifier">ensureFixedCap</span></a>, <a href="io.html#flushAllNoCrc,Output,File"><span class="Identifier">flushAllNoCrc</span></a>, <a href="io.html#flushAllToFile,Output,File,uint32,int"><span class="Identifier">flushAllToFile</span></a>, <a href="io.html#flushKeepWindow,Output,File,int,uint32,int"><span class="Identifier">flushKeepWindow</span></a>, <a href="io.html#flushKeepWindowNoCrc,Output,File,int"><span class="Identifier">flushKeepWindowNoCrc</span></a>, <a href="io.html#inputLen,Input"><span class="Identifier">inputLen</span></a>, <a href="io.html#inputPos,Input"><span class="Identifier">inputPos</span></a>, <a href="io.html#newOutput,int"><span class="Identifier">newOutput</span></a>, <a href="io.html#openInputBorrowed,pointer,int"><span class="Identifier">openInputBorrowed</span></a>, <a href="io.html#openInputBytes,openArray[byte]"><span class="Identifier">openInputBytes</span></a>, <a href="io.html#openInputCopy,pointer,int"><span class="Identifier">openInputCopy</span></a>, <a href="io.html#openInputFile,string"><span class="Identifier">openInputFile</span></a>, <a href="io.html#openInputString,string"><span class="Identifier">openInputString</span></a>, <a href="io.html#openInputView,Span,RootRef"><span class="Identifier">openInputView</span></a>, <a href="io.html#openMap,string"><span class="Identifier">openMap</span></a>, <a href="io.html#outputBaseAddr,Output"><span class="Identifier">outputBaseAddr</span></a>, <a href="io.html#outputBytes,Output"><span class="Identifier">outputBytes</span></a>, <a href="io.html#outputCap,Output"><span class="Identifier">outputCap</span></a>, <a href="io.html#peek,Input,int"><span class="Identifier">peek</span></a>, <a href="io.html#readAll,Input"><span class="Identifier">readAll</span></a>, <a href="io.html#readByte,Input"><span class="Identifier">readByte</span></a>, <a href="io.html#readBytes,Input,int"><span class="Identifier">readBytes</span></a>, <a href="io.html#readSpan,Input,int"><span class="Identifier">readSpan</span></a>, <a href="io.html#readSpanIntoPooled,Input,PooledBuffer[byte],int"><span class="Identifier">readSpanIntoPooled</span></a>, <a href="io.html#releaseSpanPages,Span"><span class="Identifier">releaseSpanPages</span></a>, <a href="io.html#remaining,Input"><span class="Identifier">remaining</span></a>, <a href="io.html#reserve,Output,int"><span class="Identifier">reserve</span></a>, <a href="io.html#reset,Output"><span class="Identifier">reset</span></a>, <a href="io.html#resetBounded,Output"><span class="Identifier">resetBounded</span></a>, <a href="io.html#seek,Input,int"><span class="Identifier">seek</span></a>, <a href="io.html#skip,Input,int"><span class="Identifier">skip</span></a>, <a href="io.html#spanAt,Input,int,int"><span class="Identifier">spanAt</span></a>, <a href="io.html#spanEqual,Span,string"><span class="Identifier">spanEqual</span></a>, <a href="io.html#spanLen,Span"><span class="Identifier">spanLen</span></a>, <a href="io.html#spanToString,Span"><span class="Identifier">spanToString</span></a>, <a href="io.html#take,Output"><span class="Identifier">take</span></a>, <a href="io.html#toInput,Output"><span class="Identifier">toInput</span></a>, <a href="io.html#u16le,Span,int"><span class="Identifier">u16le</span></a>, <a href="io.html#u32le,Span,int"><span class="Identifier">u32le</span></a>, <a href="io.html#writeByte,Output,"><span class="Identifier">writeByte</span></a>, <a href="io.html#writeBytes,Output,pointer,int"><span class="Identifier">writeBytes</span></a>, <a href="io.html#writeOpenArray,Output,openArray[byte]"><span class="Identifier">writeOpenArray</span></a>, <a href="io.html#writeSpanToFile,Span,File,uint32,int"><span class="Identifier">writeSpanToFile</span></a>, <a href="io.html#writeStr,Output,string"><span class="Identifier">writeStr</span></a>
   </dl>
 </div>
 
@@ -555,7 +722,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:28 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:19 UTC</small>
       </div>
     </div>
   </div>

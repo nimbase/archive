@@ -1,0 +1,9 @@
+nimTitle	szaes	archive/formats/szaes.html	module archive/formats/szaes		0
+nim	AesError	archive/formats/szaes.html#AesError	object AesError		17
+nim	utf16leBytes	archive/formats/szaes.html#utf16leBytes,string	proc utf16leBytes(password: string): seq[byte]		19
+nim	parseAesProps	archive/formats/szaes.html#parseAesProps,string	proc parseAesProps(props: string): tuple[salt: seq[byte], iv: array[16, byte],\n                                    power: int]		63
+nim	deriveAesKey	archive/formats/szaes.html#deriveAesKey,string,openArray[byte],int	proc deriveAesKey(password: string; salt: openArray[byte]; power: int): array[32,\n    byte]		101
+nim	randomAesSaltIv	archive/formats/szaes.html#randomAesSaltIv	proc randomAesSaltIv(): tuple[salt: seq[byte], iv: array[16, byte]]		123
+nim	aesCbcDecryptTrunc	archive/formats/szaes.html#aesCbcDecryptTrunc,array[,byte],array[,byte],string,int	proc aesCbcDecryptTrunc(key: array[32, byte]; iv: array[16, byte]; data: string;\n                   truncLen: int): string		134
+nim	buildAesProps	archive/formats/szaes.html#buildAesProps,openArray[byte],openArray[byte],int	proc buildAesProps(salt: openArray[byte]; iv: openArray[byte]; power: int): string		153
+nim	aesCbcEncryptPad	archive/formats/szaes.html#aesCbcEncryptPad,array[,byte],array[,byte],string	proc aesCbcEncryptPad(key: array[32, byte]; iv: array[16, byte]; data: string): string		175

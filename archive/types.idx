@@ -7,26 +7,54 @@ nim	FileMode	archive/types.html#FileMode	type FileMode		18
 nim	FileMeta	archive/types.html#FileMeta	object FileMeta		22
 nim	FileInfo	archive/types.html#FileInfo	object FileInfo		32
 nim	MatchResult	archive/types.html#MatchResult	object MatchResult		47
-nim	ArchiveContext	archive/types.html#ArchiveContext	object ArchiveContext		51
-nim	FileHandler	archive/types.html#FileHandler	type FileHandler		55
-nim	FromDiskOptions	archive/types.html#FromDiskOptions	object FromDiskOptions		59
-nim	FromFSOptions	archive/types.html#FromFSOptions	object FromFSOptions		63
-nim	ArchiveAsyncJob	archive/types.html#ArchiveAsyncJob	object ArchiveAsyncJob		67
-nim	ModeDir	archive/types.html#ModeDir	const ModeDir		74
-nim	ModeSymlink	archive/types.html#ModeSymlink	const ModeSymlink		75
-nim	ModePermMask	archive/types.html#ModePermMask	const ModePermMask		76
-nim	matched	archive/types.html#matched,MatchResult	proc matched(mr: MatchResult): bool		78
-nim	isDir	archive/types.html#isDir,FileInfo	proc isDir(f: FileInfo): bool		81
-nim	isSymlink	archive/types.html#isSymlink,FileInfo	proc isSymlink(f: FileInfo): bool		82
-nim	isRegular	archive/types.html#isRegular,FileInfo	proc isRegular(f: FileInfo): bool		83
-nim	size	archive/types.html#size,FileInfo	proc size(f: FileInfo): int64		84
-nim	name	archive/types.html#name,FileInfo	proc name(f: FileInfo): string		85
-nim	mode	archive/types.html#mode,FileInfo	proc mode(f: FileInfo): int		86
-nim	modTime	archive/types.html#modTime,FileInfo	proc modTime(f: FileInfo): Time		87
-nim	cancelled	archive/types.html#cancelled,ArchiveContext	proc cancelled(ctx: ArchiveContext): bool		89
-nim	checkCancelled	archive/types.html#checkCancelled,ArchiveContext	proc checkCancelled(ctx: ArchiveContext)		92
-nim	stringOpener	archive/types.html#stringOpener,string	proc stringOpener(data: string): proc (): Input {.closure.}		96
-nim	fileOpener	archive/types.html#fileOpener,string	proc fileOpener(path: string): proc (): Input {.closure.}		106
-nim	viewOpener	archive/types.html#viewOpener,Span,RootRef	proc viewOpener(s: Span; keep: RootRef): proc (): Input {.closure.}		112
-nim	fileMetaFromStat	archive/types.html#fileMetaFromStat,string,FileInfo	proc fileMetaFromStat(path: string; info: FileInfo): FileMeta		117
-nim	noAttrMeta	archive/types.html#noAttrMeta,FileMeta	proc noAttrMeta(m: FileMeta): FileMeta		121
+nim	cfGz	archive/types.html#cfGz	CompressionFormat.cfGz		51
+nim	cfZlib	archive/types.html#cfZlib	CompressionFormat.cfZlib		51
+nim	cfLz4	archive/types.html#cfLz4	CompressionFormat.cfLz4		51
+nim	cfBz2	archive/types.html#cfBz2	CompressionFormat.cfBz2		51
+nim	cfBrotli	archive/types.html#cfBrotli	CompressionFormat.cfBrotli		51
+nim	CompressionFormat	archive/types.html#CompressionFormat	enum CompressionFormat		51
+nim	afTar	archive/types.html#afTar	ArchiveFormat.afTar		63
+nim	afZip	archive/types.html#afZip	ArchiveFormat.afZip		63
+nim	afRar	archive/types.html#afRar	ArchiveFormat.afRar		63
+nim	af7z	archive/types.html#af7z	ArchiveFormat.af7z		63
+nim	ArchiveFormat	archive/types.html#ArchiveFormat	enum ArchiveFormat		63
+nim	mtTar	archive/types.html#mtTar	MediaType.mtTar		70
+nim	mtZip	archive/types.html#mtZip	MediaType.mtZip		70
+nim	mtRar	archive/types.html#mtRar	MediaType.mtRar		70
+nim	mt7z	archive/types.html#mt7z	MediaType.mt7z		70
+nim	mtGz	archive/types.html#mtGz	MediaType.mtGz		70
+nim	mtZlib	archive/types.html#mtZlib	MediaType.mtZlib		70
+nim	mtLz4	archive/types.html#mtLz4	MediaType.mtLz4		70
+nim	mtBz2	archive/types.html#mtBz2	MediaType.mtBz2		70
+nim	mtBrotli	archive/types.html#mtBrotli	MediaType.mtBrotli		70
+nim	MediaType	archive/types.html#MediaType	enum MediaType		70
+nim	mediaTypeOf	archive/types.html#mediaTypeOf,CompressionFormat	proc mediaTypeOf(fmt: CompressionFormat): MediaType		82
+nim	mediaTypeOf	archive/types.html#mediaTypeOf,ArchiveFormat	proc mediaTypeOf(fmt: ArchiveFormat): MediaType		92
+nim	ArchiveContext	archive/types.html#ArchiveContext	object ArchiveContext		101
+nim	ProgressInfo	archive/types.html#ProgressInfo	object ProgressInfo		131
+nim	ProgressCallback	archive/types.html#ProgressCallback	type ProgressCallback		138
+nim	FileHandler	archive/types.html#FileHandler	type FileHandler		141
+nim	FromDiskOptions	archive/types.html#FromDiskOptions	object FromDiskOptions		145
+nim	FromFSOptions	archive/types.html#FromFSOptions	object FromFSOptions		149
+nim	ArchiveAsyncJob	archive/types.html#ArchiveAsyncJob	object ArchiveAsyncJob		153
+nim	ModeDir	archive/types.html#ModeDir	const ModeDir		160
+nim	ModeSymlink	archive/types.html#ModeSymlink	const ModeSymlink		161
+nim	ModePermMask	archive/types.html#ModePermMask	const ModePermMask		162
+nim	matched	archive/types.html#matched,MatchResult	proc matched(mr: MatchResult): bool		164
+nim	isDir	archive/types.html#isDir,FileInfo	proc isDir(f: FileInfo): bool		167
+nim	isSymlink	archive/types.html#isSymlink,FileInfo	proc isSymlink(f: FileInfo): bool		168
+nim	isRegular	archive/types.html#isRegular,FileInfo	proc isRegular(f: FileInfo): bool		169
+nim	size	archive/types.html#size,FileInfo	proc size(f: FileInfo): int64		170
+nim	name	archive/types.html#name,FileInfo	proc name(f: FileInfo): string		171
+nim	mode	archive/types.html#mode,FileInfo	proc mode(f: FileInfo): int		172
+nim	modTime	archive/types.html#modTime,FileInfo	proc modTime(f: FileInfo): Time		173
+nim	cancelled	archive/types.html#cancelled,ArchiveContext	proc cancelled(ctx: ArchiveContext): bool		175
+nim	checkCancelled	archive/types.html#checkCancelled,ArchiveContext	proc checkCancelled(ctx: ArchiveContext)		178
+nim	reportProgress	archive/types.html#reportProgress,ArchiveContext,string,int,int,int64	proc reportProgress(ctx: ArchiveContext; path: string; index, total: int; size: int64)		182
+nim	stringOpener	archive/types.html#stringOpener,string	proc stringOpener(data: string): proc (): Input {.closure.}		193
+nim	fileOpener	archive/types.html#fileOpener,string	proc fileOpener(path: string): proc (): Input {.closure.}		203
+nim	viewOpener	archive/types.html#viewOpener,Span,RootRef	proc viewOpener(s: Span; keep: RootRef): proc (): Input {.closure.}		209
+nim	fileMetaFromStat	archive/types.html#fileMetaFromStat,string,FileInfo	proc fileMetaFromStat(path: string; info: FileInfo): FileMeta		214
+nim	noAttrMeta	archive/types.html#noAttrMeta,FileMeta	proc noAttrMeta(m: FileMeta): FileMeta		218
+nim	baseNameV	archive/types.html#baseNameV,string	proc baseNameV(path: string): string		224
+nimgrp	mediatypeof	archive/types.html#mediaTypeOf-procs-all	proc		82

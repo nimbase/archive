@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -72,7 +78,7 @@
     <summary><a class="reference reference-toplevel" href="#12" id="62">Procs</a></summary>
     <ul class="simple simple-toc-section">
       <ul class="simple nested-toc-section">extension
-  <li><a class="reference" href="#extension%2CLz4" title="extension(l: Lz4): string">extension(l: Lz4): string</a></li>
+  <li><a class="reference" href="#extension%2CLz4" title="extension(l: Lz4): CompressionFormat">extension(l: Lz4): CompressionFormat</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">matchLz4
@@ -80,15 +86,11 @@
 
 </ul>
 <ul class="simple nested-toc-section">mediaType
-  <li><a class="reference" href="#mediaType%2CLz4" title="mediaType(l: Lz4): string">mediaType(l: Lz4): string</a></li>
+  <li><a class="reference" href="#mediaType%2CLz4" title="mediaType(l: Lz4): MediaType">mediaType(l: Lz4): MediaType</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">openLz4Reader
   <li><a class="reference" href="#openLz4Reader%2CInput" title="openLz4Reader(inp: Input): Input">openLz4Reader(inp: Input): Input</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">registerLz4
-  <li><a class="reference" href="#registerLz4%2CLz4" title="registerLz4(l: Lz4 = Lz4())">registerLz4(l: Lz4 = Lz4())</a></li>
 
 </ul>
 
@@ -112,7 +114,7 @@
     <div class="section" id="6">
   <h1><a class="toc-backref" href="#6">Imports</a></h1>
   <dl class="item">
-    <a class="reference external" href="../lz4f.html">../lz4f</a>, <a class="reference external" href="../io.html">../io</a>, <a class="reference external" href="../types.html">../types</a>, <a class="reference external" href="../registry.html">../registry</a>
+    <a class="reference external" href="../lz4f.html">../lz4f</a>, <a class="reference external" href="../io.html">../io</a>, <a class="reference external" href="../types.html">../types</a>
   </dl>
 </div>
 <div class="section" id="7">
@@ -135,7 +137,7 @@
   <dl class="item">
     <div id="extension-procs-all">
   <div id="extension,Lz4">
-  <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CLz4"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">l</span><span class="Other">:</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CLz4"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">l</span><span class="Other">:</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a><span class="Other">)</span><span class="Other">:</span> <a href="../types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -158,7 +160,7 @@
 </div>
 <div id="mediaType-procs-all">
   <div id="mediaType,Lz4">
-  <dt><pre><span class="Keyword">proc</span> <a href="#mediaType%2CLz4"><span class="Identifier">mediaType</span></a><span class="Other">(</span><span class="Identifier">l</span><span class="Other">:</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#mediaType%2CLz4"><span class="Identifier">mediaType</span></a><span class="Other">(</span><span class="Identifier">l</span><span class="Other">:</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a><span class="Other">)</span><span class="Other">:</span> <a href="../types.html#MediaType"><span class="Identifier">MediaType</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -179,24 +181,13 @@
 </div>
 
 </div>
-<div id="registerLz4-procs-all">
-  <div id="registerLz4,Lz4">
-  <dt><pre><span class="Keyword">proc</span> <a href="#registerLz4%2CLz4"><span class="Identifier">registerLz4</span></a><span class="Other">(</span><span class="Identifier">l</span><span class="Other">:</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a> <span class="Other">=</span> <a href="#Lz4"><span class="Identifier">Lz4</span></a><span class="Other">(</span><span class="Other">)</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    
-    
-  </dd>
-</div>
-
-</div>
 
   </dl>
 </div>
 <div class="section" id="19">
   <h1><a class="toc-backref" href="#19">Exports</a></h1>
   <dl class="item">
-    <a href="../lz4f.html#lz4Compress,string,int"><span class="Identifier">lz4Compress</span></a>, <a href="../lz4f.html#lz4DecompressInto,Input,Output"><span class="Identifier">lz4DecompressInto</span></a>, <a href="../lz4f.html#lz4CompressBlock,pointer,int,Output"><span class="Identifier">lz4CompressBlock</span></a>, <a href="../lz4f.html#Lz4Error"><span class="Identifier">Lz4Error</span></a>, <a href="../lz4f.html#lz4CompressInto,Input,Output,int"><span class="Identifier">lz4CompressInto</span></a>, <a href="../lz4f.html#xxh32,pointer,int,uint32"><span class="Identifier">xxh32</span></a>, <a href="../lz4f.html#lz4DecompressBlock,Span,Output"><span class="Identifier">lz4DecompressBlock</span></a>, <a href="../lz4f.html#lz4Decompress,string"><span class="Identifier">lz4Decompress</span></a>, <a href="../lz4f.html#xxh32,string,uint32"><span class="Identifier">xxh32</span></a>, <a href="../lz4f.html#lz4Magic"><span class="Identifier">lz4Magic</span></a>
+    <a href="../lz4f.html#Lz4Error"><span class="Identifier">Lz4Error</span></a>, <a href="../lz4f.html#Xxh32Stream"><span class="Identifier">Xxh32Stream</span></a>, <a href="../lz4f.html#lz4Compress,string,int"><span class="Identifier">lz4Compress</span></a>, <a href="../lz4f.html#lz4CompressBlock,pointer,int,Output"><span class="Identifier">lz4CompressBlock</span></a>, <a href="../lz4f.html#lz4CompressInto,Input,Output,int"><span class="Identifier">lz4CompressInto</span></a>, <a href="../lz4f.html#lz4Decompress,string"><span class="Identifier">lz4Decompress</span></a>, <a href="../lz4f.html#lz4DecompressBlock,Span,Output"><span class="Identifier">lz4DecompressBlock</span></a>, <a href="../lz4f.html#lz4DecompressFile,string,string"><span class="Identifier">lz4DecompressFile</span></a>, <a href="../lz4f.html#lz4DecompressInto,Input,Output"><span class="Identifier">lz4DecompressInto</span></a>, <a href="../lz4f.html#lz4Magic"><span class="Identifier">lz4Magic</span></a>, <a href="../lz4f.html#xxh32,pointer,int,uint32"><span class="Identifier">xxh32</span></a>, <a href="../lz4f.html#xxh32,string,uint32"><span class="Identifier">xxh32</span></a>, <a href="../lz4f.html#xxh32Digest,Xxh32Stream"><span class="Identifier">xxh32Digest</span></a>, <a href="../lz4f.html#xxh32Init"><span class="Identifier">xxh32Init</span></a>, <a href="../lz4f.html#xxh32Update,Xxh32Stream,pointer,int"><span class="Identifier">xxh32Update</span></a>
   </dl>
 </div>
 
@@ -206,7 +197,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:21 UTC</small>
       </div>
     </div>
   </div>

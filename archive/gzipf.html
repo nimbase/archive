@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -62,6 +68,7 @@
     <summary><a class="reference reference-toplevel" href="#7" id="57">Types</a></summary>
     <ul class="simple simple-toc-section">
       <li><a class="reference" href="#GzipError" title="GzipError = object of CatchableError">GzipError</a></li>
+<li><a class="reference" href="#GzipStream" title="GzipStream = object">GzipStream</a></li>
 
     </ul>
   </details>
@@ -70,7 +77,11 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#12" id="62">Procs</a></summary>
     <ul class="simple simple-toc-section">
-      <ul class="simple nested-toc-section">gzipCompress
+      <ul class="simple nested-toc-section">finishGzip
+  <li><a class="reference" href="#finishGzip%2CGzipStream" title="finishGzip(s: var GzipStream)">finishGzip(s: var GzipStream)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">gzipCompress
   <li><a class="reference" href="#gzipCompress%2Cstring%2Cint" title="gzipCompress(data: string; level = 6): string">gzipCompress(data: string; level = 6): string</a></li>
 
 </ul>
@@ -82,12 +93,25 @@
   <li><a class="reference" href="#gzipDecompress%2Cstring" title="gzipDecompress(data: string; multistream = true): string">gzipDecompress(data: string; multistream = true): string</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">gzipDecompressFile
+  <li><a class="reference" href="#gzipDecompressFile%2Cstring%2Cstring" title="gzipDecompressFile(srcPath, dstPath: string; multistream = true)">gzipDecompressFile(srcPath, dstPath: string; multistream = true)</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">gzipDecompressInto
   <li><a class="reference" href="#gzipDecompressInto%2CInput%2COutput" title="gzipDecompressInto(inp: Input; output: Output; multistream = true)">gzipDecompressInto(inp: Input; output: Output; multistream = true)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">gzipMagic
   <li><a class="reference" href="#gzipMagic%2CInput" title="gzipMagic(inp: Input): bool">gzipMagic(inp: Input): bool</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">openGzipStream
+  <li><a class="reference" href="#openGzipStream%2CGzipStream%2COutput%2Cint" title="openGzipStream(s: var GzipStream; output: Output; level = 6)">openGzipStream(s: var GzipStream; output: Output; level = 6)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">writeGzip
+  <li><a class="reference" href="#writeGzip%2CGzipStream%2CopenArray%5Bbyte%5D" title="writeGzip(s: var GzipStream; data: openArray[byte])">writeGzip(s: var GzipStream; data: openArray[byte])</a></li>
+<li><a class="reference" href="#writeGzip%2CGzipStream%2Cpointer%2Cint" title="writeGzip(s: var GzipStream; p: pointer; n: int)">writeGzip(s: var GzipStream; p: pointer; n: int)</a></li>
 
 </ul>
 
@@ -122,13 +146,32 @@
     
   </dd>
 </div>
+<div id="GzipStream">
+  <dt><pre><a href="#GzipStream"><span class="Identifier">GzipStream</span></a> <span class="Other">=</span> <span class="Keyword">object</span></pre></dt>
+  <dd>
+    
+    Streaming gzip writer (RFC 1952). <tt class="docutils literal"><span class="pre"><span class="Identifier">open</span></span></tt> once, <tt class="docutils literal"><span class="pre"><span class="Identifier">write</span></span></tt> any number of chunks, then <tt class="docutils literal"><span class="pre"><span class="Identifier">finish</span></span></tt>. The deflate tables allocate on first <tt class="docutils literal"><span class="pre"><span class="Identifier">open</span></span></tt> and are reused on later opens of the same object, so a thread-local stream compresses unit after unit with no steady-state allocations. CRC32 and ISIZE accumulate across writes; the trailer is emitted by <tt class="docutils literal"><span class="pre"><span class="Identifier">finish</span></span></tt>.
+    
+  </dd>
+</div>
 
   </dl>
 </div>
 <div class="section" id="12">
   <h1><a class="toc-backref" href="#12">Procs</a></h1>
   <dl class="item">
-    <div id="gzipCompress-procs-all">
+    <div id="finishGzip-procs-all">
+  <div id="finishGzip,GzipStream">
+  <dt><pre><span class="Keyword">proc</span> <a href="#finishGzip%2CGzipStream"><span class="Identifier">finishGzip</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#GzipStream"><span class="Identifier">GzipStream</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Close the member: final deflate block plus the CRC32/ISIZE trailer.
+    
+  </dd>
+</div>
+
+</div>
+<div id="gzipCompress-procs-all">
   <div id="gzipCompress,string,int">
   <dt><pre><span class="Keyword">proc</span> <a href="#gzipCompress%2Cstring%2Cint"><span class="Identifier">gzipCompress</span></a><span class="Other">(</span><span class="Identifier">data</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">6</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.
     <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
@@ -164,6 +207,20 @@
 </div>
 
 </div>
+<div id="gzipDecompressFile-procs-all">
+  <div id="gzipDecompressFile,string,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#gzipDecompressFile%2Cstring%2Cstring"><span class="Identifier">gzipDecompressFile</span></a><span class="Other">(</span><span class="Identifier">srcPath</span><span class="Other">,</span> <span class="Identifier">dstPath</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">multistream</span> <span class="Other">=</span> <span class="Identifier">true</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span>
+    <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span>
+    <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteDirEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Streaming file-to-file decompress with bounded memory: 64KB input buffer + ~96KB output window, reused across members. No full compressed or uncompressed holding. Preserves GzipError checks. Partial output deleted on failure (no file on error, like writeFile).
+    
+  </dd>
+</div>
+
+</div>
 <div id="gzipDecompressInto-procs-all">
   <div id="gzipDecompressInto,Input,Output">
   <dt><pre><span class="Keyword">proc</span> <a href="#gzipDecompressInto%2CInput%2COutput"><span class="Identifier">gzipDecompressInto</span></a><span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">output</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">multistream</span> <span class="Other">=</span> <span class="Identifier">true</span><span class="Other">)</span> {.
@@ -187,6 +244,39 @@
 </div>
 
 </div>
+<div id="openGzipStream-procs-all">
+  <div id="openGzipStream,GzipStream,Output,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#openGzipStream%2CGzipStream%2COutput%2Cint"><span class="Identifier">openGzipStream</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#GzipStream"><span class="Identifier">GzipStream</span></a><span class="Other">;</span> <span class="Identifier">output</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">6</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Start a new gzip member into <tt class="docutils literal"><span class="pre"><span class="Identifier">output</span></span></tt>, writing the 10-byte header. Reuses the deflate tables when the object was opened before.
+    
+  </dd>
+</div>
+
+</div>
+<div id="writeGzip-procs-all">
+  <div id="writeGzip,GzipStream,openArray[byte]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#writeGzip%2CGzipStream%2CopenArray%5Bbyte%5D"><span class="Identifier">writeGzip</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#GzipStream"><span class="Identifier">GzipStream</span></a><span class="Other">;</span> <span class="Identifier">data</span><span class="Other">:</span> <span class="Identifier">openArray</span><span class="Other">[</span><span class="Identifier">byte</span><span class="Other">]</span><span class="Other">)</span> {.<span class="Identifier">inline</span><span class="Other">,</span>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    View overload: no copy, the bytes are read straight from the caller.
+    
+  </dd>
+</div>
+<div id="writeGzip,GzipStream,pointer,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#writeGzip%2CGzipStream%2Cpointer%2Cint"><span class="Identifier">writeGzip</span></a><span class="Other">(</span><span class="Identifier">s</span><span class="Other">:</span> <span class="Keyword">var</span> <a href="#GzipStream"><span class="Identifier">GzipStream</span></a><span class="Other">;</span> <span class="Identifier">p</span><span class="Other">:</span> <span class="Identifier">pointer</span><span class="Other">;</span> <span class="Identifier">n</span><span class="Other">:</span> <span class="Identifier">int</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">IoError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Feed <tt class="docutils literal"><span class="pre"><span class="Punctuation">[</span><span class="Identifier">p</span><span class="Punctuation">,</span> <span class="Identifier">p</span><span class="Operator">+</span><span class="Identifier">n</span><span class="Punctuation">)</span></span></tt> into the running member. Empty writes are no-ops.
+    
+  </dd>
+</div>
+
+</div>
 
   </dl>
 </div>
@@ -197,7 +287,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:20 UTC</small>
       </div>
     </div>
   </div>

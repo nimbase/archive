@@ -1,0 +1,34 @@
+nimTitle	crypt	archive/crypt.html	module archive/crypt		0
+nim	CryptoError	archive/crypt.html#CryptoError	object CryptoError		17
+nim	encMagic	archive/crypt.html#encMagic	const encMagic		20
+nim	encVersion	archive/crypt.html#encVersion	const encVersion		24
+nim	encKdfRaw	archive/crypt.html#encKdfRaw	const encKdfRaw		25
+nim	encKdfArgon2	archive/crypt.html#encKdfArgon2	const encKdfArgon2		26
+nim	encSaltLen	archive/crypt.html#encSaltLen	const encSaltLen		27
+nim	encNonceLen	archive/crypt.html#encNonceLen	const encNonceLen		28
+nim	encMacLen	archive/crypt.html#encMacLen	const encMacLen		29
+nim	encHeaderLen	archive/crypt.html#encHeaderLen	const encHeaderLen		30
+nim	encChunkDefault	archive/crypt.html#encChunkDefault	const encChunkDefault		33
+nim	encChunkMax	archive/crypt.html#encChunkMax	const encChunkMax		34
+nim	EncHeader	archive/crypt.html#EncHeader	object EncHeader		71
+nim	checkChunkSize	archive/crypt.html#checkChunkSize,int	proc checkChunkSize(chunkSize: int)		100
+nim	encryptInto	archive/crypt.html#encryptInto,openArray[byte],,Output	proc encryptInto(data: openArray[byte]; key: ncUtils.Key32; dst: Output;\n            chunkSize = encChunkDefault)		104
+nim	encryptInto	archive/crypt.html#encryptInto,openArray[byte],string,Output	proc encryptInto(data: openArray[byte]; password: string; dst: Output;\n            chunkSize = encChunkDefault)		138
+nim	decryptInto	archive/crypt.html#decryptInto,Input,,Output	proc decryptInto(inp: Input; key: ncUtils.Key32; dst: Output)		172
+nim	decryptInto	archive/crypt.html#decryptInto,Input,string,Output	proc decryptInto(inp: Input; password: string; dst: Output)		230
+nim	encryptBytes	archive/crypt.html#encryptBytes,string,	proc encryptBytes(data: string; key: ncUtils.Key32; chunkSize = encChunkDefault): string		286
+nim	encryptBytes	archive/crypt.html#encryptBytes,string,string	proc encryptBytes(data: string; password: string; chunkSize = encChunkDefault): string		293
+nim	decryptBytes	archive/crypt.html#decryptBytes,string,	proc decryptBytes(data: string; key: ncUtils.Key32): string		301
+nim	decryptBytes	archive/crypt.html#decryptBytes,string,string	proc decryptBytes(data: string; password: string): string		308
+nim	isEncryptedBytes	archive/crypt.html#isEncryptedBytes,openArray[byte]	proc isEncryptedBytes(data: openArray[byte]): bool		315
+nim	isEncryptedFile	archive/crypt.html#isEncryptedFile,string	proc isEncryptedFile(path: string): bool		325
+nim	encryptFile	archive/crypt.html#encryptFile,string,string,	proc encryptFile(srcPath, dstPath: string; key: ncUtils.Key32;\n            chunkSize = encChunkDefault)		342
+nim	encryptFile	archive/crypt.html#encryptFile,string,string,string	proc encryptFile(srcPath, dstPath: string; password: string;\n            chunkSize = encChunkDefault)		402
+nim	decryptFile	archive/crypt.html#decryptFile,string,string,	proc decryptFile(srcPath, dstPath: string; key: ncUtils.Key32)		462
+nim	decryptFile	archive/crypt.html#decryptFile,string,string,string	proc decryptFile(srcPath, dstPath: string; password: string)		532
+nimgrp	encryptfile	archive/crypt.html#encryptFile-procs-all	proc		342
+nimgrp	decryptfile	archive/crypt.html#decryptFile-procs-all	proc		462
+nimgrp	decryptbytes	archive/crypt.html#decryptBytes-procs-all	proc		301
+nimgrp	encryptinto	archive/crypt.html#encryptInto-procs-all	proc		104
+nimgrp	encryptbytes	archive/crypt.html#encryptBytes-procs-all	proc		286
+nimgrp	decryptinto	archive/crypt.html#decryptInto-procs-all	proc		172

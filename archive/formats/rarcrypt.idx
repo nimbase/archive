@@ -1,0 +1,19 @@
+nimTitle	rarcrypt	archive/formats/rarcrypt.html	module archive/formats/rarcrypt		0
+nim	RarCryptError	archive/formats/rarcrypt.html#RarCryptError	object RarCryptError		20
+nim	rarKdfDefaultLg2	archive/formats/rarcrypt.html#rarKdfDefaultLg2	const rarKdfDefaultLg2		23
+nim	rarKdfMaxLg2	archive/formats/rarcrypt.html#rarKdfMaxLg2	const rarKdfMaxLg2		25
+nim	rarKdfMinLg2	archive/formats/rarcrypt.html#rarKdfMinLg2	const rarKdfMinLg2		27
+nim	rarSaltLen	archive/formats/rarcrypt.html#rarSaltLen	const rarSaltLen		29
+nim	rarIvLen	archive/formats/rarcrypt.html#rarIvLen	const rarIvLen		30
+nim	truncRarPassword	archive/formats/rarcrypt.html#truncRarPassword,string	proc truncRarPassword(pwd: string): string		32
+nim	pwdBytes	archive/formats/rarcrypt.html#pwdBytes,string	proc pwdBytes(pwd: string): seq[byte]		48
+nim	rarPbkdf2Chain	archive/formats/rarcrypt.html#rarPbkdf2Chain,openArray[byte],openArray[byte],int	proc rarPbkdf2Chain(pwd: openArray[byte]; salt: openArray[byte]; count: int): tuple[\n    key, hashKey, checkRaw: array[32, byte]]		55
+nim	rarFoldCheck	archive/formats/rarcrypt.html#rarFoldCheck,array[,byte]	proc rarFoldCheck(checkRaw: array[32, byte]): array[8, byte]		92
+nim	rarCheckStored	archive/formats/rarcrypt.html#rarCheckStored,array[,byte]	proc rarCheckStored(checkRaw: array[32, byte]): array[12, byte]		98
+nim	rarVerifyCheck	archive/formats/rarcrypt.html#rarVerifyCheck,openArray[byte],array[,byte]	proc rarVerifyCheck(stored12: openArray[byte]; checkRaw: array[32, byte]): bool		108
+nim	rarHashMacCrc	archive/formats/rarcrypt.html#rarHashMacCrc,array[,byte],uint32	proc rarHashMacCrc(hashKey: array[32, byte]; crc: uint32): uint32		132
+nim	rarAesEncrypt	archive/formats/rarcrypt.html#rarAesEncrypt,array[,byte],array[,byte],openArray[byte]	proc rarAesEncrypt(key: array[32, byte]; iv: array[16, byte];\n              plaintext: openArray[byte]): seq[byte]		148
+nim	rarAesDecrypt	archive/formats/rarcrypt.html#rarAesDecrypt,array[,byte],array[,byte],openArray[byte]	proc rarAesDecrypt(key: array[32, byte]; iv: array[16, byte];\n              ciphertext: openArray[byte]): seq[byte]		159
+nim	rarRandomSalt	archive/formats/rarcrypt.html#rarRandomSalt	proc rarRandomSalt(): array[16, byte]		170
+nim	rarRandomIv	archive/formats/rarcrypt.html#rarRandomIv	proc rarRandomIv(): array[16, byte]		173
+nim	checkLg2	archive/formats/rarcrypt.html#checkLg2,int	proc checkLg2(lg2: int)		176

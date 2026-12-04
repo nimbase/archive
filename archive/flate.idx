@@ -1,7 +1,29 @@
 nimTitle	flate	archive/flate.html	module archive/flate		0
 nim	FlateError	archive/flate.html#FlateError	object FlateError		13
-nim	inflateStreamPtr	archive/flate.html#inflateStreamPtr,pointer,int,int,Output	proc inflateStreamPtr(base: pointer; totalLen, startBit: int; output: Output): int		233
-nim	inflateInto	archive/flate.html#inflateInto,Input,Output	proc inflateInto(inp: Input; output: Output)		240
-nim	inflateAll	archive/flate.html#inflateAll,string	proc inflateAll(data: string): string		248
-nim	deflateInto	archive/flate.html#deflateInto,Input,Output	proc deflateInto(inp: Input; output: Output)		334
-nim	deflateFixed	archive/flate.html#deflateFixed,string	proc deflateFixed(data: string): string		401
+nim	inflateStreamPtr	archive/flate.html#inflateStreamPtr,pointer,int,int,Output	proc inflateStreamPtr(base: pointer; totalLen, startBit: int; output: Output): int		259
+nim	inflateInto	archive/flate.html#inflateInto,Input,Output	proc inflateInto(inp: Input; output: Output)		266
+nim	inflateIntoFile	archive/flate.html#inflateIntoFile,Input,File,Output	proc inflateIntoFile(inp: Input; f: File; scratch: Output): tuple[bytes: int,\n    crc: uint32]		274
+nim	inflateFileRange	archive/flate.html#inflateFileRange,File,int,File,Output,string	proc inflateFileRange(rf: File; compLen: int; wf: File; scratch: Output;\n                 inBuf: var string): tuple[bytes: int, crc: uint32]		394
+nim	inflateFileRangePooled	archive/flate.html#inflateFileRangePooled,File,int,File,Output,PooledBuffer[byte]	proc inflateFileRangePooled(rf: File; compLen: int; wf: File; scratch: Output;\n                       pool: var PooledBuffer[byte]): tuple[bytes: int,\n    crc: uint32]		616
+nim	FileInflateReader	archive/flate.html#FileInflateReader	object FileInflateReader		840
+nim	initFileInflateReader	archive/flate.html#initFileInflateReader,File	proc initFileInflateReader(f: File): FileInflateReader		853
+nim	fileEnsureBits	archive/flate.html#fileEnsureBits,FileInflateReader,int	proc fileEnsureBits(rdr: var FileInflateReader; nbits: int)		884
+nim	fileGetBits	archive/flate.html#fileGetBits,FileInflateReader,int	proc fileGetBits(rdr: var FileInflateReader; n: int): int		897
+nim	fileGetByte	archive/flate.html#fileGetByte,FileInflateReader	proc fileGetByte(rdr: var FileInflateReader): byte		908
+nim	fileAlignToByte	archive/flate.html#fileAlignToByte,FileInflateReader	proc fileAlignToByte(rdr: var FileInflateReader)		915
+nim	fileSkipBytes	archive/flate.html#fileSkipBytes,FileInflateReader,int	proc fileSkipBytes(rdr: var FileInflateReader; n: int)		918
+nim	fileDecode	archive/flate.html#fileDecode,FileInflateReader,HuffDec	proc fileDecode(rdr: var FileInflateReader; d: HuffDec): int		932
+nim	fileReadDynamicTables	archive/flate.html#fileReadDynamicTables,FileInflateReader	proc fileReadDynamicTables(rdr: var FileInflateReader): tuple[lit, dist: HuffDec]		946
+nim	inflateFileMember	archive/flate.html#inflateFileMember,FileInflateReader,File,Output	proc inflateFileMember(rdr: var FileInflateReader; wf: File; scratch: Output): tuple[\n    bytes: int, crc: uint32]		997
+nim	inflateFileMemberGeneric	archive/flate.html#inflateFileMemberGeneric,FileInflateReader,File,Output,proc(uint32,pointer,int),uint32	proc inflateFileMemberGeneric(rdr: var FileInflateReader; wf: File; scratch: Output;\n    update: proc (crc: uint32; p: pointer; len: int): uint32 {.nimcall.};\n                         initCrc: uint32): tuple[bytes: int, crc: uint32]		1094
+nim	inflateAll	archive/flate.html#inflateAll,string	proc inflateAll(data: string): string		1203
+nim	deflateInto	archive/flate.html#deflateInto,Input,Output	proc deflateInto(inp: Input; output: Output)		1359
+nim	DeflateStream	archive/flate.html#DeflateStream	object DeflateStream		1398
+nim	openDeflateStream	archive/flate.html#openDeflateStream,DeflateStream,Output	proc openDeflateStream(s: var DeflateStream; output: Output)		1414
+nim	deflateTablesReady	archive/flate.html#deflateTablesReady,DeflateStream	proc deflateTablesReady(s: DeflateStream): bool		1424
+nim	resetDeflateStream	archive/flate.html#resetDeflateStream,DeflateStream,Output	proc resetDeflateStream(s: var DeflateStream; output: Output)		1429
+nim	writeDeflate	archive/flate.html#writeDeflate,DeflateStream,pointer,int	proc writeDeflate(s: var DeflateStream; p: pointer; n: int)		1435
+nim	writeDeflate	archive/flate.html#writeDeflate,DeflateStream,openArray[byte]	proc writeDeflate(s: var DeflateStream; data: openArray[byte])		1442
+nim	finishDeflate	archive/flate.html#finishDeflate,DeflateStream	proc finishDeflate(s: var DeflateStream)		1447
+nim	deflateFixed	archive/flate.html#deflateFixed,string	proc deflateFixed(data: string): string		1455
+nimgrp	writedeflate	archive/flate.html#writeDeflate-procs-all	proc		1435

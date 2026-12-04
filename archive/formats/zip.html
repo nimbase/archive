@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -78,7 +84,7 @@
 
 </ul>
 <ul class="simple nested-toc-section">extension
-  <li><a class="reference" href="#extension%2CZip" title="extension(z: Zip): string">extension(z: Zip): string</a></li>
+  <li><a class="reference" href="#extension%2CZip" title="extension(z: Zip): ArchiveFormat">extension(z: Zip): ArchiveFormat</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">extractZip
@@ -96,11 +102,7 @@
 
 </ul>
 <ul class="simple nested-toc-section">mediaType
-  <li><a class="reference" href="#mediaType%2CZip" title="mediaType(z: Zip): string">mediaType(z: Zip): string</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">registerZip
-  <li><a class="reference" href="#registerZip%2CZip" title="registerZip(z: Zip = Zip())">registerZip(z: Zip = Zip())</a></li>
+  <li><a class="reference" href="#mediaType%2CZip" title="mediaType(z: Zip): MediaType">mediaType(z: Zip): MediaType</a></li>
 
 </ul>
 
@@ -124,7 +126,7 @@
     <div class="section" id="6">
   <h1><a class="toc-backref" href="#6">Imports</a></h1>
   <dl class="item">
-    <a class="reference external" href="../zipfile.html">../zipfile</a>, <a class="reference external" href="../io.html">../io</a>, <a class="reference external" href="../types.html">../types</a>, <a class="reference external" href="../registry.html">../registry</a>
+    <a class="reference external" href="../zipfile.html">../zipfile</a>, <a class="reference external" href="../io.html">../io</a>, <a class="reference external" href="../types.html">../types</a>
   </dl>
 </div>
 <div class="section" id="7">
@@ -150,7 +152,7 @@
     <div id="archiveZip-procs-all">
   <div id="archiveZip,Zip,ArchiveContext,Output,seq[FileInfo]">
   <dt><pre><span class="Keyword">proc</span> <a href="#archiveZip%2CZip%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D"><span class="Identifier">archiveZip</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="../types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="../io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="../types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">)</span> {.
-    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
     <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
@@ -162,7 +164,7 @@
 </div>
 <div id="extension-procs-all">
   <div id="extension,Zip">
-  <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CZip"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CZip"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">)</span><span class="Other">:</span> <a href="../types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -173,9 +175,9 @@
 </div>
 <div id="extractZip-procs-all">
   <div id="extractZip,Zip,ArchiveContext,Input,FileHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#extractZip%2CZip%2CArchiveContext%2CInput%2CFileHandler"><span class="Identifier">extractZip</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="../types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="../io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">handle</span><span class="Other">:</span> <a href="../types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.
-    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#extractZip%2CZip%2CArchiveContext%2CInput%2CFileHandler"><span class="Identifier">extractZip</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="../types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="../io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">handle</span><span class="Other">:</span> <a href="../types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span>
+    <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -211,18 +213,7 @@
 </div>
 <div id="mediaType-procs-all">
   <div id="mediaType,Zip">
-  <dt><pre><span class="Keyword">proc</span> <a href="#mediaType%2CZip"><span class="Identifier">mediaType</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    
-    
-  </dd>
-</div>
-
-</div>
-<div id="registerZip-procs-all">
-  <div id="registerZip,Zip">
-  <dt><pre><span class="Keyword">proc</span> <a href="#registerZip%2CZip"><span class="Identifier">registerZip</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a> <span class="Other">=</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">(</span><span class="Other">)</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#mediaType%2CZip"><span class="Identifier">mediaType</span></a><span class="Other">(</span><span class="Identifier">z</span><span class="Other">:</span> <a href="#Zip"><span class="Identifier">Zip</span></a><span class="Other">)</span><span class="Other">:</span> <a href="../types.html#MediaType"><span class="Identifier">MediaType</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -237,7 +228,7 @@
 <div class="section" id="19">
   <h1><a class="toc-backref" href="#19">Exports</a></h1>
   <dl class="item">
-    <a href="../zipfile.html#ZipError"><span class="Identifier">ZipError</span></a>, <a href="../zipfile.html#writeZip,openArray[ZipEntry],Output"><span class="Identifier">writeZip</span></a>, <a href="../zipfile.html#ZipEntry"><span class="Identifier">ZipEntry</span></a>, <a href="../zipfile.html#openZip,Input"><span class="Identifier">openZip</span></a>, <a href="../zipfile.html#ZipReader"><span class="Identifier">ZipReader</span></a>, <a href="../zipfile.html#entryBytes,ZipEntry"><span class="Identifier">entryBytes</span></a>
+    <a href="../zipfile.html#ZipEntry"><span class="Identifier">ZipEntry</span></a>, <a href="../zipfile.html#ZipError"><span class="Identifier">ZipError</span></a>, <a href="../zipfile.html#ZipReader"><span class="Identifier">ZipReader</span></a>, <a href="../zipfile.html#entryContent,ZipEntry"><span class="Identifier">entryContent</span></a>, <a href="../zipfile.html#entryOpener,ZipEntry"><span class="Identifier">entryOpener</span></a>, <a href="../zipfile.html#materializeEntry,ZipEntry"><span class="Identifier">materializeEntry</span></a>, <a href="../zipfile.html#openZip,Input"><span class="Identifier">openZip</span></a>, <a href="../zipfile.html#streamDeflatedRangeToFile,File,int,File,Output,string,int,uint32,string"><span class="Identifier">streamDeflatedRangeToFile</span></a>, <a href="../zipfile.html#streamDeflatedRangeToFilePooled,File,int,File,Output,PooledBuffer[byte],int,uint32,string"><span class="Identifier">streamDeflatedRangeToFilePooled</span></a>, <a href="../zipfile.html#streamStoredRangeToFile,File,File,string,int,int,uint32,string"><span class="Identifier">streamStoredRangeToFile</span></a>, <a href="../zipfile.html#streamStoredRangeToFilePooled,File,File,PooledBuffer[byte],int,int,uint32,string"><span class="Identifier">streamStoredRangeToFilePooled</span></a>, <a href="../zipfile.html#writeEntryToFile,ZipEntry,File,Output"><span class="Identifier">writeEntryToFile</span></a>, <a href="../zipfile.html#writeZip,openArray[ZipEntry],Output"><span class="Identifier">writeZip</span></a>
   </dl>
 </div>
 
@@ -247,7 +238,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:29 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:20 UTC</small>
       </div>
     </div>
   </div>

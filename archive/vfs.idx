@@ -1,0 +1,31 @@
+nimTitle	vfs	archive/vfs.html	module archive/vfs		0
+nim	fkFile	archive/vfs.html#fkFile	FsKind.fkFile		18
+nim	fkDir	archive/vfs.html#fkDir	FsKind.fkDir		18
+nim	fkArchive	archive/vfs.html#fkArchive	FsKind.fkArchive		18
+nim	FsKind	archive/vfs.html#FsKind	enum FsKind		18
+nim	DirEntry	archive/vfs.html#DirEntry	object DirEntry		21
+nim	Fs	archive/vfs.html#Fs	type Fs		26
+nim	DeepFs	archive/vfs.html#DeepFs	type DeepFs		43
+nim	isValidFsPath	archive/vfs.html#isValidFsPath,string	proc isValidFsPath(name: string): bool		48
+nim	checkFsName	archive/vfs.html#checkFsName,string,string	proc checkFsName(name, op: string)		62
+nim	statPath	archive/vfs.html#statPath,string	proc statPath(p: string): FileMeta		66
+nim	readDirArchive	archive/vfs.html#readDirArchive,Fs,string	proc readDirArchive(fsys: Fs; name: string): seq[DirEntry]		73
+nim	openFileFs	archive/vfs.html#openFileFs,Fs,string	proc openFileFs(fsys: Fs; name: string): Input		77
+nim	statFileFs	archive/vfs.html#statFileFs,Fs	proc statFileFs(fsys: Fs): FileMeta		92
+nim	dirFullPath	archive/vfs.html#dirFullPath,Fs,string	proc dirFullPath(fsys: Fs; name: string): string		98
+nim	readDirFs	archive/vfs.html#readDirFs,Fs,string	proc readDirFs(fsys: Fs; name: string): seq[DirEntry]		105
+nim	joinPrefix	archive/vfs.html#joinPrefix,string,string	proc joinPrefix(prefix, name: string): string		122
+nim	cleanArchiveName	archive/vfs.html#cleanArchiveName,string	proc cleanArchiveName(n: string): string		129
+nim	openArchive	archive/vfs.html#openArchive,Fs,string	proc openArchive(fsys: Fs; name: string): tuple[inp: Input, meta: FileMeta,\n    entries: seq[DirEntry]]		219
+nim	walkArchive	archive/vfs.html#walkArchive,Fs,proc(string,DirEntry)	proc walkArchive(fsys: Fs; visit: proc (path: string; e: DirEntry) {.closure.})		263
+nim	walkFs	archive/vfs.html#walkFs.i,Fs,string	iterator walkFs(fsys: Fs; root = "."): tuple[path: string, entry: DirEntry]		276
+nim	fileSystem	archive/vfs.html#fileSystem,ArchiveContext,string,Input	proc fileSystem(ctx: ArchiveContext; filename: string; inp: Input = nil): Fs		329
+nim	walkFs	archive/vfs.html#walkFs.i,string,string	iterator walkFs(path: string; root = "."): tuple[path: string, entry: DirEntry]		373
+nim	archiveExtensions	archive/vfs.html#archiveExtensions	const archiveExtensions		388
+nim	pathIsArchive	archive/vfs.html#pathIsArchive,string	proc pathIsArchive(path: string): bool		392
+nim	pathContainsArchive	archive/vfs.html#pathContainsArchive,string	proc pathContainsArchive(path: string): bool		399
+nim	splitArchivePath	archive/vfs.html#splitArchivePath,string	proc splitArchivePath(path: string): tuple[realPath, innerPath: string]		406
+nim	getInnerFs	archive/vfs.html#getInnerFs,DeepFs,string	proc getInnerFs(d: DeepFs; realPath: string): Fs		430
+nim	deepOpen	archive/vfs.html#deepOpen,DeepFs,string	proc deepOpen(d: DeepFs; name: string): tuple[inp: Input, meta: FileMeta]		441
+nim	pathWithoutTopDir	archive/vfs.html#pathWithoutTopDir,string	proc pathWithoutTopDir(p: string): string		460
+nimgrp	walkfs	archive/vfs.html#walkFs-iterators-all	iterator		276

@@ -1,0 +1,6 @@
+nimTitle	szlzmenc	archive/formats/szlzmenc.html	module archive/formats/szlzmenc		0
+nim	LzmaEncError	archive/formats/szlzmenc.html#LzmaEncError	object LzmaEncError		15
+nim	LzmaEncoder	archive/formats/szlzmenc.html#LzmaEncoder	object LzmaEncoder		92
+nim	lzmaEncoderInit	archive/formats/szlzmenc.html#lzmaEncoderInit,int,int,int,int	proc lzmaEncoderInit(lc, lp, pb, dictSize: int): LzmaEncoder		118
+nim	lzmaEncodeChunk	archive/formats/szlzmenc.html#lzmaEncodeChunk,LzmaEncoder,RangeEnc,string,int,int	proc lzmaEncodeChunk(enc: var LzmaEncoder; rc: var RangeEnc; data: string;\n                chunkStart, chunkEnd: int)		236
+nim	lzma2EncodeSolid	archive/formats/szlzmenc.html#lzma2EncodeSolid,string,byte,int	proc lzma2EncodeSolid(data: string; dictProp: byte; maxDict: int): string		330

@@ -16,10 +16,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAA3XAAAN1wFCKJt4AAAAB3RJTUUH4QQQEwksSS9ZWwAAAk1JREFUWMPtll2ITVEUx39nn/O7Y5qR8f05wtCUUr6ZIS++8pEnkZInPImneaCQ5METNdOkeFBKUhMPRIkHKfEuUZSUlGlKPN2TrgfncpvmnntnmlEyq1Z7t89/rf9a6+y99oZxGZf/XeIq61EdtgKXgdXA0xrYAvBjOIF1AI9zvjcC74BSpndrJPkBWDScTF8Aa4E3wDlgHbASaANmVqlcCnwHvgDvgVfAJ+AikAAvgfVZwLnSVZHZaOuKoQi3ZOMi4NkYkpe1p4J7A8BpYAD49hfIy/oqG0+hLomiKP2L5L+1ubn5115S+3OAn4EnwBlgMzCjyt6ZAnQCJ4A7wOs88iRJHvw50HoujuPBoCKwHWiosy8MdfZnAdcHk8dxXFJ3VQbQlCTJvRBCGdRbD4M6uc5glpY3eAihpN5S5w12diSEcCCEcKUO4ljdr15T76ur1FDDLIQQ3qv71EdDOe3Kxj3leRXyk+pxdWnFWod6Wt2bY3de3aSuUHcPBVimHs7mK9WrmeOF6lR1o9qnzskh2ar2qm1qizpfXaPeVGdlmGN5pb09qMxz1Xb1kLqgzn1RyH7JUXW52lr5e/Kqi9qpto7V1atuUzfnARrV7jEib1T76gG2qxdGmXyiekkt1GswPTtek0aBfJp6YySGBfWg2tPQ0FAYgf1stUfdmdcjarbYJEniKIq6gY/Aw+zWHAC+p2labGpqiorFYgGYCEzN7oQdQClN07O1/EfDyGgC0ALMBdYAi4FyK+4H3gLPsxfR1zRNi+NP7nH5J+QntnXe5B5mpfQAAAAASUVORK5CYII=">
 
 <!-- CSS -->
-<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.2.12">
+<link rel="stylesheet" type="text/css" href="../nimdoc.out.css?v=2.4.2">
 
 <!-- JS -->
-<script type="text/javascript" src="../dochack.js?v=2.2.12"></script>
+<script type="text/javascript" src="../dochack.js?v=2.4.2"></script>
 </head>
 <body>
   <div class="document" id="documentId">
@@ -31,28 +31,34 @@
       <div class="row">
   <div class="three columns">
     <div class="theme-select-wrapper">
-      <label for="theme-select">Theme:&nbsp;</label>
-      <select id="theme-select" onchange="setTheme(this.value)">
-        <option value="auto">🌗 Match OS</option>
-        <option value="dark">🌑 Dark</option>
-        <option value="light">🌕 Light</option>
-      </select>
-    </div>
+  <label for="theme-select">Theme:&nbsp;</label>
+  <select id="theme-select" onchange="setTheme(this.value)">
+    <option value="auto">🌗 Match OS</option>
+    <option value="dark">🌑 Dark</option>
+    <option value="light">🌕 Light</option>
+  </select>
+</div>
+
     <div id="global-links">
-      <ul class="simple">
-        <li><a id="indexLink" href="../theindex.html">Index</a></li>
-      </ul>
-    </div>
-    <div id="searchInputDiv">
-      Search: <input type="search" id="searchInput" oninput="search()"/>
-    </div>
-    <div>
-      Group by:
-      <select onchange="groupBy(this.value)">
-        <option value="section">Section</option>
-        <option value="type">Type</option>
-      </select>
-    </div>
+  
+  <ul class="simple">
+  <li><a id="indexLink" href="../theindex.html">Index</a></li>
+</ul>
+
+</div>
+
+      <div id="searchInputDiv">
+  Search: <input type="search" id="searchInput" oninput="search()"/>
+</div>
+
+    <div class="search-groupby">
+  Group by:
+  <select onchange="groupBy(this.value)">
+    <option value="section">Section</option>
+    <option value="type">Type</option>
+  </select>
+</div>
+
     <ul class="simple simple-toc" id="toc-list">
   <li>
   <a class="reference reference-toplevel" href="#6" id="56">Imports</a>
@@ -61,46 +67,15 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#7" id="57">Types</a></summary>
     <ul class="simple simple-toc-section">
-      <li><a class="reference" href="#CompressedArchive" title="CompressedArchive = ref object
-  archival*: FormatHandler
-  extraction*: FormatHandler
-  compression*: FormatHandler">CompressedArchive</a></li>
-<li><a class="reference" href="#Format" title="Format = enum
-  fmtTar, fmtZip, fmtGz, fmtZlib, ## zlib framing (&quot;.zz&quot;)
-  fmtLz4, fmtBz2, fmtBrotli, fmtCustom ## user-registered format with its own extension">Format</a></li>
-<li><a class="reference" href="#FormatHandler" title="FormatHandler = ref object
-  format*: Format
-  ext*: string               ## e.g. &quot;.tar&quot; (canonical: formatExt[format])
-  mediaType*: string
-  kinds*: set[FormatKind]
-  doMatch*: proc (filename: string; inp: Input): MatchResult {.closure.}
-  compress*: proc (inp: Input; dst: Output) {.closure.}
-  decompress*: proc (inp: Input; dst: Output) {.closure.}
-  archive*: proc (ctx: ArchiveContext; dst: Output; files: seq[FileInfo]) {.
-      closure.}
-  extract*: proc (ctx: ArchiveContext; inp: Input; handle: FileHandler) {.
-      closure.}">FormatHandler</a></li>
-<li><a class="reference" href="#FormatKind" title="FormatKind = enum
-  fkCompression, fkArchival, fkExtraction">FormatKind</a></li>
+      <li><a class="reference" href="#CompressedArchive" title="CompressedArchive = object
+  archival*: ArchiveFormat
+  compression*: CompressionFormat">CompressedArchive</a></li>
+<li><a class="reference" href="#EncryptedArchive" title="EncryptedArchive = object
+  archival*: ArchiveFormat
+  compression*: Option[CompressionFormat]">EncryptedArchive</a></li>
 <li><a class="reference" href="#IdentifyResult" title="IdentifyResult = object
-  format*: FormatHandler
-  compressed*: CompressedArchive">IdentifyResult</a></li>
-
-    </ul>
-  </details>
-</li>
-<li>
-  <details open>
-    <summary><a class="reference reference-toplevel" href="#10" id="60">Consts</a></summary>
-    <ul class="simple simple-toc-section">
-      <li><a class="reference" href="#formatExt" title="formatExt: array[Format, string] = [&quot;.tar&quot;, &quot;.zip&quot;, &quot;.gz&quot;, &quot;.zz&quot;, &quot;.lz4&quot;,
-                                    &quot;.bz2&quot;, &quot;.br&quot;, &quot;&quot;]">formatExt</a></li>
-<li><a class="reference" href="#formatKinds" title="formatKinds: array[Format, set[FormatKind]] = [{fkArchival, fkExtraction},
-    {fkArchival, fkExtraction}, {fkCompression}, {fkCompression},
-    {fkCompression}, {fkCompression}, {fkCompression}, {}]">formatKinds</a></li>
-<li><a class="reference" href="#formatMediaType" title="formatMediaType: array[Format, string] = [&quot;application/x-tar&quot;,
-    &quot;application/zip&quot;, &quot;application/gzip&quot;, &quot;application/zlib&quot;,
-    &quot;application/x-lz4&quot;, &quot;application/x-bzip2&quot;, &quot;application/x-br&quot;, &quot;&quot;]">formatMediaType</a></li>
+  archival*: Option[ArchiveFormat]
+  compression*: Option[CompressionFormat]">IdentifyResult</a></li>
 
     </ul>
   </details>
@@ -109,37 +84,72 @@
   <details open>
     <summary><a class="reference reference-toplevel" href="#12" id="62">Procs</a></summary>
     <ul class="simple simple-toc-section">
-      <ul class="simple nested-toc-section">archiveTo
-  <li><a class="reference" href="#archiveTo%2CCompressedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D" title="archiveTo(c: CompressedArchive; ctx: ArchiveContext; dst: Output;
-          files: seq[FileInfo])">archiveTo(c: CompressedArchive; ctx: ArchiveContext; dst: Output;
-          files: seq[FileInfo])</a></li>
+      <ul class="simple nested-toc-section">archiveForExt
+  <li><a class="reference" href="#archiveForExt%2Cstring" title="archiveForExt(ext: string): ArchiveFormat">archiveForExt(ext: string): ArchiveFormat</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">archiveFormat
+  <li><a class="reference" href="#archiveFormat%2CArchiveFormat%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D" title="archiveFormat(fmt: ArchiveFormat; ctx: ArchiveContext; dst: Output;
+              files: seq[FileInfo])">archiveFormat(fmt: ArchiveFormat; ctx: ArchiveContext; dst: Output;
+              files: seq[FileInfo])</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">archiveTo
+  <li><a class="reference" href="#archiveTo%2CCompressedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2Cint" title="archiveTo(c: CompressedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; level = 0)">archiveTo(c: CompressedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; level = 0)</a></li>
+<li><a class="reference" href="#archiveTo%2CEncryptedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2C%2Cint" title="archiveTo(e: EncryptedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; key: ncUtils.Key32; level = 0;
+          chunkSize = encChunkDefault)">archiveTo(e: EncryptedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; key: ncUtils.Key32; level = 0;
+          chunkSize = encChunkDefault)</a></li>
+<li><a class="reference" href="#archiveTo%2CEncryptedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2Cstring%2Cint" title="archiveTo(e: EncryptedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; password: string; level = 0;
+          chunkSize = encChunkDefault)">archiveTo(e: EncryptedArchive; ctx: ArchiveContext; dst: Output;
+          files: seq[FileInfo]; password: string; level = 0;
+          chunkSize = encChunkDefault)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">baseName
   <li><a class="reference" href="#baseName%2Cstring" title="baseName(filename: string): string">baseName(filename: string): string</a></li>
 
 </ul>
+<ul class="simple nested-toc-section">compressInto
+  <li><a class="reference" href="#compressInto%2CCompressionFormat%2CInput%2COutput%2Cint" title="compressInto(fmt: CompressionFormat; inp: Input; dst: Output; level = 0)">compressInto(fmt: CompressionFormat; inp: Input; dst: Output; level = 0)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">compressionForExt
+  <li><a class="reference" href="#compressionForExt%2Cstring" title="compressionForExt(ext: string): CompressionFormat">compressionForExt(ext: string): CompressionFormat</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">decompressFileInto
+  <li><a class="reference" href="#decompressFileInto%2CCompressionFormat%2Cstring%2Cstring" title="decompressFileInto(fmt: CompressionFormat; srcPath, dstPath: string)">decompressFileInto(fmt: CompressionFormat; srcPath, dstPath: string)</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">decompressInto
+  <li><a class="reference" href="#decompressInto%2CCompressionFormat%2CInput%2COutput" title="decompressInto(fmt: CompressionFormat; inp: Input; dst: Output)">decompressInto(fmt: CompressionFormat; inp: Input; dst: Output)</a></li>
+
+</ul>
 <ul class="simple nested-toc-section">extension
   <li><a class="reference" href="#extension%2CCompressedArchive" title="extension(c: CompressedArchive): string">extension(c: CompressedArchive): string</a></li>
-<li><a class="reference" href="#extension%2CFormatHandler" title="extension(h: FormatHandler): string">extension(h: FormatHandler): string</a></li>
+
+</ul>
+<ul class="simple nested-toc-section">extractFormat
+  <li><a class="reference" href="#extractFormat%2CArchiveFormat%2CArchiveContext%2CInput%2CFileHandler" title="extractFormat(fmt: ArchiveFormat; ctx: ArchiveContext; inp: Input;
+              handle: FileHandler)">extractFormat(fmt: ArchiveFormat; ctx: ArchiveContext; inp: Input;
+              handle: FileHandler)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">extractFrom
   <li><a class="reference" href="#extractFrom%2CCompressedArchive%2CArchiveContext%2CInput%2CFileHandler" title="extractFrom(c: CompressedArchive; ctx: ArchiveContext; inp: Input;
             handle: FileHandler)">extractFrom(c: CompressedArchive; ctx: ArchiveContext; inp: Input;
             handle: FileHandler)</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">formatForExt
-  <li><a class="reference" href="#formatForExt%2Cstring" title="formatForExt(ext: string): Format">formatForExt(ext: string): Format</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">handler
-  <li><a class="reference" href="#handler%2CFormat" title="handler(fmt: Format): FormatHandler">handler(fmt: Format): FormatHandler</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">handlerFor
-  <li><a class="reference" href="#handlerFor%2Cstring" title="handlerFor(ext: string): FormatHandler">handlerFor(ext: string): FormatHandler</a></li>
+<li><a class="reference" href="#extractFrom%2CEncryptedArchive%2CArchiveContext%2CInput%2CFileHandler%2C" title="extractFrom(e: EncryptedArchive; ctx: ArchiveContext; inp: Input;
+            handle: FileHandler; key: ncUtils.Key32)">extractFrom(e: EncryptedArchive; ctx: ArchiveContext; inp: Input;
+            handle: FileHandler; key: ncUtils.Key32)</a></li>
+<li><a class="reference" href="#extractFrom%2CEncryptedArchive%2CArchiveContext%2CInput%2CFileHandler%2Cstring" title="extractFrom(e: EncryptedArchive; ctx: ArchiveContext; inp: Input;
+            handle: FileHandler; password: string)">extractFrom(e: EncryptedArchive; ctx: ArchiveContext; inp: Input;
+            handle: FileHandler; password: string)</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">identify
@@ -150,37 +160,13 @@
   <li><a class="reference" href="#identifyFormat%2Cstring%2CInput" title="identifyFormat(filename: string; inp: Input = nil): IdentifyResult">identifyFormat(filename: string; inp: Input = nil): IdentifyResult</a></li>
 
 </ul>
-<ul class="simple nested-toc-section">isArchival
-  <li><a class="reference" href="#isArchival%2CFormatHandler" title="isArchival(h: FormatHandler): bool">isArchival(h: FormatHandler): bool</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">isCompression
-  <li><a class="reference" href="#isCompression%2CFormatHandler" title="isCompression(h: FormatHandler): bool">isCompression(h: FormatHandler): bool</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">isExtraction
-  <li><a class="reference" href="#isExtraction%2CFormatHandler" title="isExtraction(h: FormatHandler): bool">isExtraction(h: FormatHandler): bool</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">matchCompressed
-  <li><a class="reference" href="#matchCompressed%2CCompressedArchive%2Cstring%2CInput" title="matchCompressed(c: CompressedArchive; filename: string; inp: Input): MatchResult">matchCompressed(c: CompressedArchive; filename: string; inp: Input): MatchResult</a></li>
+<ul class="simple nested-toc-section">matchFormat
+  <li><a class="reference" href="#matchFormat%2CArchiveFormat%2Cstring%2CInput" title="matchFormat(fmt: ArchiveFormat; filename: string; inp: Input): MatchResult">matchFormat(fmt: ArchiveFormat; filename: string; inp: Input): MatchResult</a></li>
+<li><a class="reference" href="#matchFormat%2CCompressionFormat%2Cstring%2CInput" title="matchFormat(fmt: CompressionFormat; filename: string; inp: Input): MatchResult">matchFormat(fmt: CompressionFormat; filename: string; inp: Input): MatchResult</a></li>
 
 </ul>
 <ul class="simple nested-toc-section">mediaTypeOf
-  <li><a class="reference" href="#mediaTypeOf%2CCompressedArchive" title="mediaTypeOf(c: CompressedArchive): string">mediaTypeOf(c: CompressedArchive): string</a></li>
-<li><a class="reference" href="#mediaTypeOf%2CFormatHandler" title="mediaTypeOf(h: FormatHandler): string">mediaTypeOf(h: FormatHandler): string</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">newHandler
-  <li><a class="reference" href="#newHandler%2CFormat" title="newHandler(fmt: Format): FormatHandler">newHandler(fmt: Format): FormatHandler</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">registeredFormats
-  <li><a class="reference" href="#registeredFormats" title="registeredFormats(): seq[FormatHandler]">registeredFormats(): seq[FormatHandler]</a></li>
-
-</ul>
-<ul class="simple nested-toc-section">registerFormat
-  <li><a class="reference" href="#registerFormat%2CFormatHandler" title="registerFormat(h: FormatHandler)">registerFormat(h: FormatHandler)</a></li>
+  <li><a class="reference" href="#mediaTypeOf%2CCompressedArchive" title="mediaTypeOf(c: CompressedArchive): MediaType">mediaTypeOf(c: CompressedArchive): MediaType</a></li>
 
 </ul>
 
@@ -195,109 +181,46 @@
     
     <div id="tocRoot"></div>
     
-    <p class="module-desc"><p>Format registry and identification, ported from formats.go.</p>
+    <p class="module-desc"><p>Format dispatch and identification.</p>
+<p>No registry, no globals: <tt class="docutils literal"><span class="pre"><span class="Identifier">CompressionFormat</span></span></tt> and <tt class="docutils literal"><span class="pre"><span class="Identifier">ArchiveFormat</span></span></tt> are distinct string-valued enums (<tt class="docutils literal"><span class="pre"><span class="Operator">$</span><span class="Identifier">fmt</span></span></tt> is the canonical extension), so passing an archive to <tt class="docutils literal"><span class="pre"><span class="Identifier">decompress</span></span></tt> fails at compile time. Every operation below dispatches statically. Safe to call from any thread.</p>
 <p>Inputs are zero-copy cursors: matching only peeks indexed spans, so no rewind buffering is needed at all (the Go rewindReader disappears).</p>
 </p>
     <div class="section" id="6">
   <h1><a class="toc-backref" href="#6">Imports</a></h1>
   <dl class="item">
-    <a class="reference external" href="io.html">io</a>, <a class="reference external" href="types.html">types</a>
+    <a class="reference external" href="io.html">io</a>, <a class="reference external" href="types.html">types</a>, <a class="reference external" href="crypt.html">crypt</a>, <a class="reference external" href="formats/tar.html">formats/tar</a>, <a class="reference external" href="formats/zip.html">formats/zip</a>, <a class="reference external" href="formats/rar.html">formats/rar</a>, <a class="reference external" href="formats/sevenz.html">formats/sevenz</a>, <a class="reference external" href="formats/gz.html">formats/gz</a>, <a class="reference external" href="formats/zlib.html">formats/zlib</a>, <a class="reference external" href="formats/lz4.html">formats/lz4</a>, <a class="reference external" href="formats/bz2.html">formats/bz2</a>, <a class="reference external" href="formats/brotli.html">formats/brotli</a>
   </dl>
 </div>
 <div class="section" id="7">
   <h1><a class="toc-backref" href="#7">Types</a></h1>
   <dl class="item">
     <div id="CompressedArchive">
-  <dt><pre><a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a> <span class="Other">=</span> <span class="Keyword">ref</span> <span class="Keyword">object</span>
-  <span class="Identifier">archival</span><span class="Operator">*</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a>
-  <span class="Identifier">extraction</span><span class="Operator">*</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a>
-  <span class="Identifier">compression</span><span class="Operator">*</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a></pre></dt>
+  <dt><pre><a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
+  <span class="Identifier">archival</span><span class="Operator">*</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a>
+  <span class="Identifier">compression</span><span class="Operator">*</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a></pre></dt>
   <dd>
     
-    An archive compressed externally (e.g. tar.gz). Port of Go struct.
+    A tar.gz-style pair as plain values: archival archive wrapped in an outer compression layer. Types enforce valid combinations, so no constructor validation is needed.
     
   </dd>
 </div>
-<div id="Format">
-  <dt><pre><a href="#Format"><span class="Identifier">Format</span></a> <span class="Other">=</span> <span class="Keyword">enum</span>
-  <span class="Identifier">fmtTar</span><span class="Other">,</span> <span class="Identifier">fmtZip</span><span class="Other">,</span> <span class="Identifier">fmtGz</span><span class="Other">,</span> <span class="Identifier">fmtZlib</span><span class="Other">,</span> <span class="Comment">## zlib framing (&quot;.zz&quot;)</span>
-  <span class="Identifier">fmtLz4</span><span class="Other">,</span> <span class="Identifier">fmtBz2</span><span class="Other">,</span> <span class="Identifier">fmtBrotli</span><span class="Other">,</span> <span class="Identifier">fmtCustom</span> <span class="Comment">## user-registered format with its own extension</span></pre></dt>
+<div id="EncryptedArchive">
+  <dt><pre><a href="#EncryptedArchive"><span class="Identifier">EncryptedArchive</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
+  <span class="Identifier">archival</span><span class="Operator">*</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a>
+  <span class="Identifier">compression</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">Option</span><span class="Other">[</span><a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">]</span></pre></dt>
   <dd>
     
-    Closed set of built-in formats. Use this instead of extension strings: typos become compile errors, not runtime NoMatchErrors. Append-only: new formats go at the end to keep ord values stable.
-    
-  </dd>
-</div>
-<div id="FormatHandler">
-  <dt><pre><a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a> <span class="Other">=</span> <span class="Keyword">ref</span> <span class="Keyword">object</span>
-  <span class="Identifier">format</span><span class="Operator">*</span><span class="Other">:</span> <a href="#Format"><span class="Identifier">Format</span></a>
-  <span class="Identifier">ext</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>               <span class="Comment">## e.g. &quot;.tar&quot; (canonical: formatExt[format])</span>
-  <span class="Identifier">mediaType</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">string</span>
-  <span class="Identifier">kinds</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">set</span><span class="Other">[</span><a href="#FormatKind"><span class="Identifier">FormatKind</span></a><span class="Other">]</span>
-  <span class="Identifier">doMatch</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="types.html#MatchResult"><span class="Identifier">MatchResult</span></a> {.<span class="Identifier">closure</span>.}
-  <span class="Identifier">compress</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.<span class="Identifier">closure</span>.}
-  <span class="Identifier">decompress</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.<span class="Identifier">closure</span>.}
-  <span class="Identifier">archive</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">)</span> {.
-      <span class="Identifier">closure</span>.}
-  <span class="Identifier">extract</span><span class="Operator">*</span><span class="Other">:</span> <span class="Keyword">proc</span> <span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.
-      <span class="Identifier">closure</span>.}</pre></dt>
-  <dd>
-    
-    Registered format entry. Per-format settings live in the formats/* modules; the registry keeps closures bound to defaults.
-    
-  </dd>
-</div>
-<div id="FormatKind">
-  <dt><pre><a href="#FormatKind"><span class="Identifier">FormatKind</span></a> <span class="Other">=</span> <span class="Keyword">enum</span>
-  <span class="Identifier">fkCompression</span><span class="Other">,</span> <span class="Identifier">fkArchival</span><span class="Other">,</span> <span class="Identifier">fkExtraction</span></pre></dt>
-  <dd>
-    
-    
+    Keyless pipeline descriptor: archive, optionally compress, then encrypt (reverse on read). Keys and passwords flow per call like <tt class="docutils literal"><span class="pre"><span class="Identifier">ctx</span></span></tt> — never stored — so there is no secret material to wipe when the descriptor is copied or dropped.
     
   </dd>
 </div>
 <div id="IdentifyResult">
   <dt><pre><a href="#IdentifyResult"><span class="Identifier">IdentifyResult</span></a> <span class="Other">=</span> <span class="Keyword">object</span>
-  <span class="Identifier">format</span><span class="Operator">*</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a>
-  <span class="Identifier">compressed</span><span class="Operator">*</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a></pre></dt>
+  <span class="Identifier">archival</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">Option</span><span class="Other">[</span><a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a><span class="Other">]</span>
+  <span class="Identifier">compression</span><span class="Operator">*</span><span class="Other">:</span> <span class="Identifier">Option</span><span class="Other">[</span><a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">]</span></pre></dt>
   <dd>
     
-    Exactly one of format/compressed is non-nil.
-    
-  </dd>
-</div>
-
-  </dl>
-</div>
-<div class="section" id="10">
-  <h1><a class="toc-backref" href="#10">Consts</a></h1>
-  <dl class="item">
-    <div id="formatExt">
-  <dt><pre><a href="#formatExt"><span class="Identifier">formatExt</span></a><span class="Other">:</span> <span class="Identifier">array</span><span class="Other">[</span><span class="Identifier">Format</span><span class="Other">,</span> <span class="Identifier">string</span><span class="Other">]</span> <span class="Other">=</span> <span class="Other">[</span><span class="StringLit">&quot;.tar&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;.zip&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;.gz&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;.zz&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;.lz4&quot;</span><span class="Other">,</span>
-                                    <span class="StringLit">&quot;.bz2&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;.br&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;&quot;</span><span class="Other">]</span></pre></dt>
-  <dd>
-    
-    Canonical extension per format. Single source of truth: matchers and CompressedArchive names derive from here, never literals.
-    
-  </dd>
-</div>
-<div id="formatKinds">
-  <dt><pre><a href="#formatKinds"><span class="Identifier">formatKinds</span></a><span class="Other">:</span> <span class="Identifier">array</span><span class="Other">[</span><span class="Identifier">Format</span><span class="Other">,</span> <span class="Identifier">set</span><span class="Other">[</span><a href="#FormatKind"><span class="Identifier">FormatKind</span></a><span class="Other">]</span><span class="Other">]</span> <span class="Other">=</span> <span class="Other">[</span><span class="Other">{</span><span class="DecNumber">fkArchival</span><span class="Other">,</span> <span class="DecNumber">fkExtraction</span><span class="Other">}</span><span class="Other">,</span>
-    <span class="Other">{</span><span class="DecNumber">fkArchival</span><span class="Other">,</span> <span class="DecNumber">fkExtraction</span><span class="Other">}</span><span class="Other">,</span> <span class="Other">{</span><span class="DecNumber">fkCompression</span><span class="Other">}</span><span class="Other">,</span> <span class="Other">{</span><span class="DecNumber">fkCompression</span><span class="Other">}</span><span class="Other">,</span>
-    <span class="Other">{</span><span class="DecNumber">fkCompression</span><span class="Other">}</span><span class="Other">,</span> <span class="Other">{</span><span class="DecNumber">fkCompression</span><span class="Other">}</span><span class="Other">,</span> <span class="Other">{</span><span class="DecNumber">fkCompression</span><span class="Other">}</span><span class="Other">,</span> <span class="Other">{</span><span class="Other">}</span><span class="Other">]</span></pre></dt>
-  <dd>
-    
-    Canonical capability set per format.
-    
-  </dd>
-</div>
-<div id="formatMediaType">
-  <dt><pre><a href="#formatMediaType"><span class="Identifier">formatMediaType</span></a><span class="Other">:</span> <span class="Identifier">array</span><span class="Other">[</span><span class="Identifier">Format</span><span class="Other">,</span> <span class="Identifier">string</span><span class="Other">]</span> <span class="Other">=</span> <span class="Other">[</span><span class="StringLit">&quot;application/x-tar&quot;</span><span class="Other">,</span>
-    <span class="StringLit">&quot;application/zip&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;application/gzip&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;application/zlib&quot;</span><span class="Other">,</span>
-    <span class="StringLit">&quot;application/x-lz4&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;application/x-bzip2&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;application/x-br&quot;</span><span class="Other">,</span> <span class="StringLit">&quot;&quot;</span><span class="Other">]</span></pre></dt>
-  <dd>
-    
-    Canonical MIME type per format.
+    Outcome of identify(). <tt class="docutils literal"><span class="pre"><span class="Identifier">archival</span></span></tt> is set when an archive was matched; <tt class="docutils literal"><span class="pre"><span class="Identifier">compression</span></span></tt> when it is compressed externally — or when a lone compression stream was matched (archival unset: use decompressFile for those).
     
   </dd>
 </div>
@@ -307,14 +230,68 @@
 <div class="section" id="12">
   <h1><a class="toc-backref" href="#12">Procs</a></h1>
   <dl class="item">
-    <div id="archiveTo-procs-all">
-  <div id="archiveTo,CompressedArchive,ArchiveContext,Output,seq[FileInfo]">
-  <dt><pre><span class="Keyword">proc</span> <a href="#archiveTo%2CCompressedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D"><span class="Identifier">archiveTo</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
-               <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">]</span><span class="Other">,</span>
-                                       <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+    <div id="archiveForExt-procs-all">
+  <div id="archiveForExt,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#archiveForExt%2Cstring"><span class="Identifier">archiveForExt</span></a><span class="Other">(</span><span class="Identifier">ext</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Reverse lookup for archival extensions. See compressionForExt.
+    
+  </dd>
+</div>
+
+</div>
+<div id="archiveFormat-procs-all">
+  <div id="archiveFormat,ArchiveFormat,ArchiveContext,Output,seq[FileInfo]">
+  <dt><pre><span class="Keyword">proc</span> <a href="#archiveFormat%2CArchiveFormat%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D"><span class="Identifier">archiveFormat</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+                   <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span>
+    <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">OSError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">RarEncError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">,</span> <span class="Identifier">TimeEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Archive with default settings. For custom settings call archiveTar/archiveZip directly and compose manually if needed.
+    
+  </dd>
+</div>
+
+</div>
+<div id="archiveTo-procs-all">
+  <div id="archiveTo,CompressedArchive,ArchiveContext,Output,seq[FileInfo],int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#archiveTo%2CCompressedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2Cint"><span class="Identifier">archiveTo</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+               <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">0</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span>
+    <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">OSError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">RarEncError</span><span class="Other">,</span>
+    <span class="Identifier">SzError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">,</span> <span class="Identifier">TimeEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
+    
+  </dd>
+</div>
+<div id="archiveTo,EncryptedArchive,ArchiveContext,Output,seq[FileInfo],,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#archiveTo%2CEncryptedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2C%2Cint"><span class="Identifier">archiveTo</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#EncryptedArchive"><span class="Identifier">EncryptedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+               <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">key</span><span class="Other">:</span> <span class="Identifier">ncUtils</span><span class="Other">.</span><span class="Identifier">Key32</span><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">0</span><span class="Other">;</span>
+               <span class="Identifier">chunkSize</span> <span class="Other">=</span> <span class="Identifier">encChunkDefault</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span>
+    <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">OSError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">RarEncError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">,</span>
+    <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">CryptoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">,</span> <span class="Identifier">TimeEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Archive, optionally compress, then encrypt into <tt class="docutils literal"><span class="pre"><span class="Identifier">dst</span></span></tt>.
+    
+  </dd>
+</div>
+<div id="archiveTo,EncryptedArchive,ArchiveContext,Output,seq[FileInfo],string,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#archiveTo%2CEncryptedArchive%2CArchiveContext%2COutput%2Cseq%5BFileInfo%5D%2Cstring%2Cint"><span class="Identifier">archiveTo</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#EncryptedArchive"><span class="Identifier">EncryptedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span>
+               <span class="Identifier">files</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="types.html#FileInfo"><span class="Identifier">FileInfo</span></a><span class="Other">]</span><span class="Other">;</span> <span class="Identifier">password</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">0</span><span class="Other">;</span>
+               <span class="Identifier">chunkSize</span> <span class="Other">=</span> <span class="Identifier">encChunkDefault</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span>
+    <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">OSError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">RarEncError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">,</span>
+    <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">CryptoError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">,</span> <span class="Identifier">TimeEffect</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Password variant: fresh random salt per message, Argon2id KDF.
     
   </dd>
 </div>
@@ -331,20 +308,77 @@
 </div>
 
 </div>
+<div id="compressInto-procs-all">
+  <div id="compressInto,CompressionFormat,Input,Output,int">
+  <dt><pre><span class="Keyword">proc</span> <a href="#compressInto%2CCompressionFormat%2CInput%2COutput%2Cint"><span class="Identifier">compressInto</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">;</span> <span class="Identifier">level</span> <span class="Other">=</span> <span class="DecNumber">0</span><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    One-shot compress. Level 0 selects the codec default (gzip/zlib/bzip2: 6; lz4: fast path, level ignored; brotli: store-encode, level ignored). Codec errors propagate raw. Archival formats are rejected by the type system, not at runtime.
+    
+  </dd>
+</div>
+
+</div>
+<div id="compressionForExt-procs-all">
+  <div id="compressionForExt,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#compressionForExt%2Cstring"><span class="Identifier">compressionForExt</span></a><span class="Other">(</span><span class="Identifier">ext</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Reverse lookup from an extension string (with or without dot, any case) to the enum. Pure: iterates the closed set, no table. Raises ArchiveError when unknown.
+    
+  </dd>
+</div>
+
+</div>
+<div id="decompressFileInto-procs-all">
+  <div id="decompressFileInto,CompressionFormat,string,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#decompressFileInto%2CCompressionFormat%2Cstring%2Cstring"><span class="Identifier">decompressFileInto</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">;</span> <span class="Identifier">srcPath</span><span class="Other">,</span> <span class="Identifier">dstPath</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span>
+    <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">,</span> <span class="Identifier">FlateError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZlibError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">Lz4Error</span><span class="Other">,</span>
+    <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">OSError</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">IOError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ReadIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteIOEffect</span><span class="Other">,</span> <span class="Identifier">WriteDirEffect</span><span class="Other">,</span> <span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    Bounded-memory file-to-file decompress: fixed-size working buffers (64KB input + ~96KB window, 128KB for lz4, ≤900KB per bzip2 block), never holding full compressed or uncompressed data. Codec errors propagate raw with the same types as decompressInto. Brotli keeps the one-shot path: nbrotli buffers full streams (no file-streaming entry point upstream), so it still holds full contents in memory.
+    
+  </dd>
+</div>
+
+</div>
+<div id="decompressInto-procs-all">
+  <div id="decompressInto,CompressionFormat,Input,Output">
+  <dt><pre><span class="Keyword">proc</span> <a href="#decompressInto%2CCompressionFormat%2CInput%2COutput"><span class="Identifier">decompressInto</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span> <span class="Identifier">dst</span><span class="Other">:</span> <a href="io.html#Output"><span class="Identifier">Output</span></a><span class="Other">)</span> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZlibError</span><span class="Other">,</span> <span class="Identifier">Lz4Error</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dd>
+    
+    One-shot decompress. Codec errors propagate raw.
+    
+  </dd>
+</div>
+
+</div>
 <div id="extension-procs-all">
   <div id="extension,CompressedArchive">
   <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CCompressedArchive"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    
+    Multi-extension name, e.g. &quot;.tar.gz&quot;.
     
   </dd>
 </div>
-<div id="extension,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#extension%2CFormatHandler"><span class="Identifier">extension</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+
+</div>
+<div id="extractFormat-procs-all">
+  <div id="extractFormat,ArchiveFormat,ArchiveContext,Input,FileHandler">
+  <dt><pre><span class="Keyword">proc</span> <a href="#extractFormat%2CArchiveFormat%2CArchiveContext%2CInput%2CFileHandler"><span class="Identifier">extractFormat</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span>
+                   <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">CatchableError</span><span class="Other">,</span>
+    <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">KeyError</span><span class="Other">,</span> <span class="Identifier">RarCodecError</span><span class="Other">,</span>
+    <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    
+    Extract with default settings. For custom settings call extractTar/extractZip directly.
     
   </dd>
 </div>
@@ -353,7 +387,9 @@
 <div id="extractFrom-procs-all">
   <div id="extractFrom,CompressedArchive,ArchiveContext,Input,FileHandler">
   <dt><pre><span class="Keyword">proc</span> <a href="#extractFrom%2CCompressedArchive%2CArchiveContext%2CInput%2CFileHandler"><span class="Identifier">extractFrom</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span>
-                 <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">]</span><span class="Other">,</span>
+                 <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZlibError</span><span class="Other">,</span>
+    <span class="Identifier">Lz4Error</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">CatchableError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span>
+    <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">KeyError</span><span class="Other">,</span> <span class="Identifier">RarCodecError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">]</span><span class="Other">,</span>
                                         <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
@@ -361,39 +397,27 @@
     
   </dd>
 </div>
-
-</div>
-<div id="formatForExt-procs-all">
-  <div id="formatForExt,string">
-  <dt><pre><span class="Keyword">proc</span> <a href="#formatForExt%2Cstring"><span class="Identifier">formatForExt</span></a><span class="Other">(</span><span class="Identifier">ext</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <a href="#Format"><span class="Identifier">Format</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+<div id="extractFrom,EncryptedArchive,ArchiveContext,Input,FileHandler,">
+  <dt><pre><span class="Keyword">proc</span> <a href="#extractFrom%2CEncryptedArchive%2CArchiveContext%2CInput%2CFileHandler%2C"><span class="Identifier">extractFrom</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#EncryptedArchive"><span class="Identifier">EncryptedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span>
+                 <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">;</span> <span class="Identifier">key</span><span class="Other">:</span> <span class="Identifier">ncUtils</span><span class="Other">.</span><span class="Identifier">Key32</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span>
+    <span class="Identifier">CryptoError</span><span class="Other">,</span> <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZlibError</span><span class="Other">,</span> <span class="Identifier">Lz4Error</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span>
+    <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">CatchableError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">KeyError</span><span class="Other">,</span>
+    <span class="Identifier">RarCodecError</span><span class="Other">,</span> <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Reverse lookup from an extension string (with or without dot, any case) to the enum. Raises ArchiveError when unknown.
+    Decrypt, optionally decompress, then extract.
     
   </dd>
 </div>
-
-</div>
-<div id="handler-procs-all">
-  <div id="handler,Format">
-  <dt><pre><span class="Keyword">proc</span> <a href="#handler%2CFormat"><span class="Identifier">handler</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="#Format"><span class="Identifier">Format</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+<div id="extractFrom,EncryptedArchive,ArchiveContext,Input,FileHandler,string">
+  <dt><pre><span class="Keyword">proc</span> <a href="#extractFrom%2CEncryptedArchive%2CArchiveContext%2CInput%2CFileHandler%2Cstring"><span class="Identifier">extractFrom</span></a><span class="Other">(</span><span class="Identifier">e</span><span class="Other">:</span> <a href="#EncryptedArchive"><span class="Identifier">EncryptedArchive</span></a><span class="Other">;</span> <span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">;</span>
+                 <span class="Identifier">handle</span><span class="Other">:</span> <a href="types.html#FileHandler"><span class="Identifier">FileHandler</span></a><span class="Other">;</span> <span class="Identifier">password</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">CryptoError</span><span class="Other">,</span>
+    <span class="Identifier">ValueError</span><span class="Other">,</span> <span class="Identifier">GzipError</span><span class="Other">,</span> <span class="Identifier">IoError</span><span class="Other">,</span> <span class="Identifier">ZlibError</span><span class="Other">,</span> <span class="Identifier">Lz4Error</span><span class="Other">,</span> <span class="Identifier">Bz2Error</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span>
+    <span class="Identifier">CatchableError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ZipError</span><span class="Other">,</span> <span class="Identifier">RarError</span><span class="Other">,</span> <span class="Identifier">KeyError</span><span class="Other">,</span> <span class="Identifier">RarCodecError</span><span class="Other">,</span>
+    <span class="Identifier">RarCryptError</span><span class="Other">,</span> <span class="Identifier">SzError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Enum lookup: <tt class="docutils literal"><span class="pre"><span class="Identifier">handler</span><span class="Punctuation">(</span><span class="Identifier">fmtBz2</span><span class="Punctuation">)</span></span></tt> instead of <tt class="docutils literal"><span class="pre"><span class="Identifier">handlerFor</span><span class="Punctuation">(</span><span class="StringLit">&quot;.bz2&quot;</span><span class="Punctuation">)</span></span></tt>. Raises ArchiveError when the format was never registered.
-    
-  </dd>
-</div>
-
-</div>
-<div id="handlerFor-procs-all">
-  <div id="handlerFor,string">
-  <dt><pre><span class="Keyword">proc</span> <a href="#handlerFor%2Cstring"><span class="Identifier">handlerFor</span></a><span class="Other">(</span><span class="Identifier">ext</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">)</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    String lookup kept for filename-driven code (identify paths, user-supplied extensions). Prefer handler(fmt) for built-ins.
+    Password variant: salt comes from the header.
     
   </dd>
 </div>
@@ -401,12 +425,12 @@
 </div>
 <div id="identify-procs-all">
   <div id="identify,ArchiveContext,string,Input">
-  <dt><pre><span class="Keyword">proc</span> <a href="#identify%2CArchiveContext%2Cstring%2CInput"><span class="Identifier">identify</span></a><span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a> <span class="Other">=</span> <span class="Keyword">nil</span><span class="Other">)</span><span class="Other">:</span> <a href="#IdentifyResult"><span class="Identifier">IdentifyResult</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span>
-    <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span>
-    <span class="Identifier">NoMatchError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+  <dt><pre><span class="Keyword">proc</span> <a href="#identify%2CArchiveContext%2Cstring%2CInput"><span class="Identifier">identify</span></a><span class="Other">(</span><span class="Identifier">ctx</span><span class="Other">:</span> <a href="types.html#ArchiveContext"><span class="Identifier">ArchiveContext</span></a><span class="Other">;</span> <span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a> <span class="Other">=</span> <span class="Keyword">nil</span><span class="Other">)</span><span class="Other">:</span> <a href="#IdentifyResult"><span class="Identifier">IdentifyResult</span></a> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">NoMatchError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    Port of Go Identify. Returns the most specific match or raises NoMatchError. Never consumes <tt class="docutils literal"><span class="pre"><span class="Identifier">inp</span></span></tt>.
+    Most specific match or NoMatchError. Never consumes <tt class="docutils literal"><span class="pre"><span class="Identifier">inp</span></span></tt>. Probes compression candidates first with brotli last so definite magic bytes win over its heuristic stream sniff, then archival formats inside. A stream-only compression match that fails to decode is demoted (phantom layer), so heuristic sniffs can never wrap another format.
     
   </dd>
 </div>
@@ -415,8 +439,7 @@
 <div id="identifyFormat-procs-all">
   <div id="identifyFormat,string,Input">
   <dt><pre><span class="Keyword">proc</span> <a href="#identifyFormat%2Cstring%2CInput"><span class="Identifier">identifyFormat</span></a><span class="Other">(</span><span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a> <span class="Other">=</span> <span class="Keyword">nil</span><span class="Other">)</span><span class="Other">:</span> <a href="#IdentifyResult"><span class="Identifier">IdentifyResult</span></a> {.
-    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">NoMatchError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">,</span> <span class="Identifier">NoMatchError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
@@ -425,46 +448,22 @@
 </div>
 
 </div>
-<div id="isArchival-procs-all">
-  <div id="isArchival,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#isArchival%2CFormatHandler"><span class="Identifier">isArchival</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">bool</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+<div id="matchFormat-procs-all">
+  <div id="matchFormat,ArchiveFormat,string,Input">
+  <dt><pre><span class="Keyword">proc</span> <a href="#matchFormat%2CArchiveFormat%2Cstring%2CInput"><span class="Identifier">matchFormat</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#ArchiveFormat"><span class="Identifier">ArchiveFormat</span></a><span class="Other">;</span> <span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="types.html#MatchResult"><span class="Identifier">MatchResult</span></a> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    
+    Same, for archival formats.
     
   </dd>
 </div>
-
-</div>
-<div id="isCompression-procs-all">
-  <div id="isCompression,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#isCompression%2CFormatHandler"><span class="Identifier">isCompression</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">bool</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
+<div id="matchFormat,CompressionFormat,string,Input">
+  <dt><pre><span class="Keyword">proc</span> <a href="#matchFormat%2CCompressionFormat%2Cstring%2CInput"><span class="Identifier">matchFormat</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="types.html#CompressionFormat"><span class="Identifier">CompressionFormat</span></a><span class="Other">;</span> <span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="types.html#MatchResult"><span class="Identifier">MatchResult</span></a> {.
+    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
-    
-    
-  </dd>
-</div>
-
-</div>
-<div id="isExtraction-procs-all">
-  <div id="isExtraction,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#isExtraction%2CFormatHandler"><span class="Identifier">isExtraction</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">bool</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    
-    
-  </dd>
-</div>
-
-</div>
-<div id="matchCompressed-procs-all">
-  <div id="matchCompressed,CompressedArchive,string,Input">
-  <dt><pre><span class="Keyword">proc</span> <a href="#matchCompressed%2CCompressedArchive%2Cstring%2CInput"><span class="Identifier">matchCompressed</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">;</span> <span class="Identifier">filename</span><span class="Other">:</span> <span class="Identifier">string</span><span class="Other">;</span> <span class="Identifier">inp</span><span class="Other">:</span> <a href="io.html#Input"><span class="Identifier">Input</span></a><span class="Other">)</span><span class="Other">:</span> <a href="types.html#MatchResult"><span class="Identifier">MatchResult</span></a> {.
-    <span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">Exception</span><span class="Other">,</span> <span class="Identifier">Exception</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">RootEffect</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    Port of CompressedArchive.Match.
+    Static dispatch to the per-format matcher. Deterministic: no table iteration order involved. Overload resolves on static type.
     
   </dd>
 </div>
@@ -472,54 +471,11 @@
 </div>
 <div id="mediaTypeOf-procs-all">
   <div id="mediaTypeOf,CompressedArchive">
-  <dt><pre><span class="Keyword">proc</span> <a href="#mediaTypeOf%2CCompressedArchive"><span class="Identifier">mediaTypeOf</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
+  <dt><pre><span class="Keyword">proc</span> <a href="#mediaTypeOf%2CCompressedArchive"><span class="Identifier">mediaTypeOf</span></a><span class="Other">(</span><span class="Identifier">c</span><span class="Other">:</span> <a href="#CompressedArchive"><span class="Identifier">CompressedArchive</span></a><span class="Other">)</span><span class="Other">:</span> <a href="types.html#MediaType"><span class="Identifier">MediaType</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
     <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
   <dd>
     
     
-    
-  </dd>
-</div>
-<div id="mediaTypeOf,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#mediaTypeOf%2CFormatHandler"><span class="Identifier">mediaTypeOf</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">string</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    
-    
-  </dd>
-</div>
-
-</div>
-<div id="newHandler-procs-all">
-  <div id="newHandler,Format">
-  <dt><pre><span class="Keyword">proc</span> <a href="#newHandler%2CFormat"><span class="Identifier">newHandler</span></a><span class="Other">(</span><span class="Identifier">fmt</span><span class="Other">:</span> <a href="#Format"><span class="Identifier">Format</span></a><span class="Other">)</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
-    <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    Handler skeleton with ext/mediaType/kinds filled from the canonical tables. Formats modules only attach closures after this.
-    
-  </dd>
-</div>
-
-</div>
-<div id="registeredFormats-procs-all">
-  <div id="registeredFormats">
-  <dt><pre><span class="Keyword">proc</span> <a href="#registeredFormats"><span class="Identifier">registeredFormats</span></a><span class="Other">(</span><span class="Other">)</span><span class="Other">:</span> <span class="Identifier">seq</span><span class="Other">[</span><a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">]</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    
-    
-  </dd>
-</div>
-
-</div>
-<div id="registerFormat-procs-all">
-  <div id="registerFormat,FormatHandler">
-  <dt><pre><span class="Keyword">proc</span> <a href="#registerFormat%2CFormatHandler"><span class="Identifier">registerFormat</span></a><span class="Other">(</span><span class="Identifier">h</span><span class="Other">:</span> <a href="#FormatHandler"><span class="Identifier">FormatHandler</span></a><span class="Other">)</span> {.<span><span class="Other pragmadots">...</span></span><span class="pragmawrap"><span class="Identifier">raises</span><span class="Other">:</span> <span class="Other">[</span><span class="Identifier">ArchiveError</span><span class="Other">]</span><span class="Other">,</span> <span class="Identifier">tags</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span><span class="Other">,</span>
-                                        <span class="Identifier">forbids</span><span class="Other">:</span> <span class="Other">[</span><span class="Other">]</span></span>.}</pre></dt>
-  <dd>
-    
-    Port of Go RegisterFormat. Panics (raises) on duplicate. For built-in formats the ext must match the canonical table, so literals cannot drift between matchers and the registry.
     
   </dd>
 </div>
@@ -535,7 +491,7 @@
       <div class="twelve-columns footer">
         <span class="nim-sprite"></span>
         <br>
-        <small style="color: var(--hint);">Made with Nim. Generated: 2026-10-27 11:44:28 UTC</small>
+        <small style="color: var(--hint);">Made with Nim. Generated: 2026-12-04 21:41:21 UTC</small>
       </div>
     </div>
   </div>
