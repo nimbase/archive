@@ -17,6 +17,7 @@ import ./gz
 import ./zlib
 import ./lz4
 import ./bz2
+import ./zstd
 
 type Brotli* = object
   quality*: int      ## 0..11, stored for future real encoder
@@ -60,7 +61,8 @@ proc isValidBrotliStream*(prefix: Span): bool =
   let probeInp = openInputString(probe)
   if matchTar("", probeInp).byStream or matchZip("", probeInp).byStream or
       matchGz("", probeInp).byStream or matchZlib("", probeInp).byStream or
-      matchLz4("", probeInp).byStream or matchBz2("", probeInp).byStream:
+      matchLz4("", probeInp).byStream or matchBz2("", probeInp).byStream or
+      matchZstd("", probeInp).byStream:
     return false
   if res == NeedsMoreInput and output.len == 0:
     let b = cast[ptr UncheckedArray[byte]](prefix.p)

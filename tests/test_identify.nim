@@ -1,6 +1,7 @@
 import std/[unittest, options]
 import archive/types
 import archive/formats/brotli
+import archive/formats/zstd
 import archive/formats/tar
 import archive/io
 import archive/registry
@@ -72,3 +73,22 @@ suite "identify":
   test "no match raises":
     expect(NoMatchError):
       discard identifyFormat("file.unknownext", openInputString("xyz"))
+
+  test "zstd by name and by stream":
+    let inp = openInputFile("tests/testdata/interop.txt.zst")
+    check(matchZstd("x.zst", nil).byName)
+    check(matchZstd("noext", inp).byStream)
+    check(not matchZstd("noext", openInputString("xyz")).byStream)
+    let res = identifyFormat("backup.tar.zst", inp)
+    check(res.compression == some(cfZstd))
+
+  test "zstd magic wins over unknown name":
+    let dst = newOutput()
+    compressInto(cfZstd, openInputString("hello world"), dst)
+    let res = identifyFormat("noext", toInput(dst))
+    check(res.archival.isNone)
+    check(res.compression == some(cfZstd))
+
+  test "skippable-only stream still sniffs as zstd":
+    check(matchZstd("noext",
+      openInputFile("tests/testdata/withskip.zst")).byStream)

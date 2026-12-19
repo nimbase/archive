@@ -7,6 +7,7 @@ import archive/registry
 import archive/files
 import archive
 import archive/bz2f
+import archive/zstdf
 
 suite "static format dispatch":
   test "enums carry their own extensions":
@@ -50,14 +51,17 @@ suite "static format dispatch":
 suite "high-level api":
   test "compress round trip per format":
     let payload = "the quick brown fox jumps over the lazy dog".repeat(20)
-    for fmt in [cfGz, cfZlib, cfLz4, cfBz2, cfBrotli]:
+    for fmt in [cfGz, cfZlib, cfLz4, cfBz2, cfBrotli, cfZstd]:
       check(decompress(fmt, compress(fmt, payload)) == payload)
 
   test "compress honors level":
     check(compress(cfGz, "hello", 1)[0 .. 1] == "\x1f\x8b")
     check(compress(cfBz2, "hello", 9)[0 .. 3] == "BZh9")
+    check(compress(cfZstd, "hello", 1)[0 .. 3] == "\x28\xB5\x2F\xFD")
     expect(Bz2Error):
       discard compress(cfBz2, "x", 10)
+    expect(ZstdError):
+      discard compress(cfZstd, "x", 23)
 
   # NOTE: compress(afTar, x) and decompress(afZip, x) do not compile:
   # archival and compression formats are distinct types. Verified by
@@ -65,7 +69,7 @@ suite "high-level api":
 
   test "file round trip":
     let dir = getTempDir()
-    for fmt in [cfGz, cfZlib, cfLz4, cfBz2, cfBrotli]:
+    for fmt in [cfGz, cfZlib, cfLz4, cfBz2, cfBrotli, cfZstd]:
       let src = joinPath(dir, "api_src.txt")
       let enc = joinPath(dir, "api_enc" & $fmt)
       let back = joinPath(dir, "api_back.txt")

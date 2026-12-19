@@ -1,7 +1,7 @@
 <p align="center">
   Unified Nim library for creating/extracting archives and compress/decompress files<br>
   Zero-copy I/O core, walk virtual file system, SIMD-accelerated brotli compression<br>
-  Supporting <code>.tar</code>, <code>.zip</code>, <code>.rar</code> (5.0/7.0), <code>.gz</code>, <code>.zz</code>, <code>.lz4</code>, <code>.bz2</code>, <code>.br</code>
+  Supporting <code>.tar</code>, <code>.zip</code>, <code>.rar</code> (5.0/7.0), <code>.gz</code>, <code>.zz</code>, <code>.lz4</code>, <code>.bz2</code>, <code>.br</code>, <code>.zst</code>
 </p>
 
 <p align="center">
@@ -24,17 +24,17 @@
 
 ## Features
 - Archive and compress across tar, zip, rar (5.0/7.0 read + write),
-  gzip, zlib (.zz), lz4, bzip2 and brotli with one uniform API
+  gzip, zlib (.zz), lz4, bzip2, brotli and zstd with one uniform API
 - Split `CompressionFormat`/`ArchiveFormat` string enums plus a `MediaType` enum: misuse fails at compile time, no runtime registry
 - High-level one-shots: `compress`/`decompress` (strings, files, buffers), `archiveDir`/`archiveData`, auto-identifying `extractFile`/`extractAll`/`listEntries`
-- Own DEFLATE/gzip/zip/tar/crc32, no C bindings, brotli via [pkg/nbrotli](https://github.com/nimbase/nbrotli) (SIMD-accelerated internally)
+- Own DEFLATE/gzip/zip/tar/crc32/zstd, no C bindings, brotli via [pkg/nbrotli](https://github.com/nimbase/nbrotli) (SIMD-accelerated internally)
 - Encrypted archives via [pkg/nimcypher](https://github.com/nimbase/nimcypher): XChaCha20-Poly1305 envelope with Argon2id passwords or raw keys, streaming with fixed reused buffers
 - Zero-copy I/O core powered by `std/memfiles`: memory-mapped inputs, caller-reused output buffers, borrowed spans — memory-efficient with bounded working sets, no `streams` anywhere
 - Format detection by filename and magic bytes without consuming input, plus tar.gz-style two-layer composition
 - Virtual filesystem with uniform reads over dirs, files, archives and compressed archives
 - Per-entry progress callbacks plus a cancellable context, threaded through every operation
 - Per-block CRCs and stream checksums verified on every decode; corrupt inputs raise descriptive errors
-- Interop-tested both directions against system `gzip`/`unzip`, `bzip2`, `lz4` and CPython `zlib`/`bz2`
+- Interop-tested both directions against system `gzip`/`unzip`, `bzip2`, `lz4`, `zstd` and CPython `zlib`/`bz2`
 
 ## Examples
 Runnable versions live in [`examples/`](examples/) (`nim.cfg` points at
@@ -156,7 +156,7 @@ for path, e in walkFs("out.tar.gz"):
 ## Roadmap
 - [x] tar (ustar/pax, symlinks, hardlinks, insert/append)
 - [x] zip (deflate/store, insert/replace)
-- [x] gzip (.gz), zlib (.zz), lz4 (.lz4), bzip2 (.bz2)
+- [x] gzip (.gz), zlib (.zz), lz4 (.lz4), bzip2 (.bz2), zstd (.zst, own decoder plus LZ entropy encoder with dictionary support)
 - [x] brotli (.br) via `nbrotli` (decode full, store-only encode, SIMD-accelerated internally)
 - [x] `Identify` by name and magic bytes, `CompressedArchive` composition (tar.gz, tar.bz2, ...)
 - [x] Virtual filesystem (DirFS, ArchiveFS, DeepFS, path helpers)
@@ -166,7 +166,6 @@ for path, e in walkFs("out.tar.gz"):
   via Argon2id plus raw-key API, streaming file paths with fixed reused
   buffers, own framing magic + salt + nonce header
 - [ ] xz (.xz, LZMA2 framing + range coder)
-- [ ] zstd (.zst)
 - [ ] snappy/s2 (.sz/.s2, own port)
 - [ ] lzip (.lz), minlz (.mz)
 - [x] rar 5.0/7.0 read + write (Unpack50/70 LZ incl. solid groups and

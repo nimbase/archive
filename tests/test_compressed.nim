@@ -94,3 +94,21 @@ suite "compressed archives":
         bodies[info.nameInArchive] = readAll(info.open())
     check(bodies["docs/readme.txt"] == "hello archive")
     check(bodies["bin/run"] == "binary")
+
+  test "tar.zst round trip via CompressedArchive":
+    var ctx: ArchiveContext
+    let files = sampleFiles(ctx)
+    let ca = CompressedArchive(archival: afTar, compression: cfZstd)
+    let dst = newOutput()
+    ca.archiveTo(ctx, dst, files)
+    check(outputBytes(dst).len > 0)
+    let res = identifyFormat("backup.tar.zst", toInput(dst))
+    check(res.compression == some(cfZstd))
+    check(res.archival == some(afTar))
+    var bodies = initOrderedTable[string, string]()
+    ca.extractFrom(ctx, toInput(dst)) do (
+        c: ArchiveContext; info: FileInfo):
+      if info.isRegular():
+        bodies[info.nameInArchive] = readAll(info.open())
+    check(bodies["docs/readme.txt"] == "hello archive")
+    check(bodies["bin/run"] == "binary")

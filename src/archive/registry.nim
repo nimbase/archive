@@ -22,6 +22,7 @@ import ./formats/zlib
 import ./formats/lz4
 import ./formats/bz2
 import ./formats/brotli
+import ./formats/zstd
 
 type
   IdentifyResult* = object
@@ -87,6 +88,7 @@ proc matchFormat*(fmt: CompressionFormat; filename: string;
   of cfLz4: matchLz4(filename, inp)
   of cfBz2: matchBz2(filename, inp)
   of cfBrotli: matchBrotli(filename, inp)
+  of cfZstd: matchZstd(filename, inp)
 
 proc matchFormat*(fmt: ArchiveFormat; filename: string;
     inp: Input): MatchResult =
@@ -100,8 +102,8 @@ proc matchFormat*(fmt: ArchiveFormat; filename: string;
 proc compressInto*(fmt: CompressionFormat; inp: Input; dst: Output;
     level = 0) =
   ## One-shot compress. Level 0 selects the codec default
-  ## (gzip/zlib/bzip2: 6; lz4: fast path, level ignored; brotli:
-  ## store-encode, level ignored). Codec errors propagate raw.
+  ## (gzip/zlib/bzip2: 6; zstd: 3; lz4: fast path, level ignored;
+  ## brotli: store-encode, level ignored). Codec errors propagate raw.
   ## Archival formats are rejected by the type system, not at runtime.
   case fmt
   of cfGz: gzipCompressInto(inp, dst, level)
@@ -109,6 +111,7 @@ proc compressInto*(fmt: CompressionFormat; inp: Input; dst: Output;
   of cfLz4: lz4CompressInto(inp, dst, level)
   of cfBz2: bz2CompressInto(inp, dst, level)
   of cfBrotli: brotliCompressInto(inp, dst)
+  of cfZstd: zstdCompressInto(inp, dst, level)
 
 proc decompressInto*(fmt: CompressionFormat; inp: Input; dst: Output) =
   ## One-shot decompress. Codec errors propagate raw.
@@ -118,6 +121,7 @@ proc decompressInto*(fmt: CompressionFormat; inp: Input; dst: Output) =
   of cfLz4: lz4DecompressInto(inp, dst)
   of cfBz2: bz2DecompressInto(inp, dst)
   of cfBrotli: brotliDecompressInto(inp, dst)
+  of cfZstd: zstdDecompressInto(inp, dst)
 
 proc decompressFileInto*(fmt: CompressionFormat; srcPath, dstPath: string) =
   ## Bounded-memory file-to-file decompress: fixed-size working buffers
@@ -131,6 +135,7 @@ proc decompressFileInto*(fmt: CompressionFormat; srcPath, dstPath: string) =
   of cfZlib: zlibDecompressFile(srcPath, dstPath)
   of cfLz4: lz4DecompressFile(srcPath, dstPath)
   of cfBz2: bz2DecompressFile(srcPath, dstPath)
+  of cfZstd: zstdDecompressFile(srcPath, dstPath)
   of cfBrotli:
     let inp = openInputFile(srcPath)
     try:

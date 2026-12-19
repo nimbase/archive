@@ -59,6 +59,7 @@ type
     cfLz4 = ".lz4"
     cfBz2 = ".bz2"
     cfBrotli = ".br"
+    cfZstd = ".zst"
 
   ArchiveFormat* = enum
     ## Archival formats (each also extracts): same string-enum pattern.
@@ -78,6 +79,7 @@ type
     mtLz4 = "application/x-lz4"
     mtBz2 = "application/x-bzip2"
     mtBrotli = "application/x-br"
+    mtZstd = "application/zstd"
 
 proc mediaTypeOf*(fmt: CompressionFormat): MediaType =
   ## Exhaustive case (not a table): the compiler rejects a missing
@@ -88,6 +90,7 @@ proc mediaTypeOf*(fmt: CompressionFormat): MediaType =
   of cfLz4: mtLz4
   of cfBz2: mtBz2
   of cfBrotli: mtBrotli
+  of cfZstd: mtZstd
 
 proc mediaTypeOf*(fmt: ArchiveFormat): MediaType =
   ## Same, for archival formats (overload resolves on static type).
@@ -127,6 +130,12 @@ type
       ## Cap on a 7z coder's declared dictionary before the LZMA phase
       ## allocates a window. Archives above this fail instead of
       ## allocating. Tunable per call; 0 means no cap (not recommended).
+    maxZstdWindowBytes*: int = 8 * 1024 * 1024
+      ## Cap on a zstd frame's declared window before any window is
+      ## retained. Frames above this fail with ArchiveError instead of
+      ## allocating. Tunable per call; 0 means no cap (not recommended).
+    maxZstdUnpackedBytes*: int64 = 4 * 1024 * 1024 * 1024
+      ## Cap on a single zstd frame's unpacked size. 0 means no cap.
 
   ProgressInfo* = object
     ## One progress tick: the entry about to be processed.

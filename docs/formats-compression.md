@@ -54,6 +54,24 @@ Wrapper `src/archive/formats/bz2.nim:15` (`Bz2{compressionLevel}`; `0 -> 6`, `1.
 
 Checks: per-block CRC plus rotated combined stream CRC. Rejects randomized blocks and bzip1.
 
+## zstd, cfZstd (.zst)
+
+Wrapper `src/archive/formats/zstd.nim:15` (`Zstd{compressionLevel}`; `0 -> 3`, `1..22`). Backend is our own `src/archive/zstdf.nim` (pure Nim, no C bindings): frame/block parser, FSE and Huffman entropy codecs, xxHash64 checksums, own LZ match finder and sequence encoder. Magic `28 B5 2F FD` LE; skippable `184D2A50..5F`.
+
+| proc | notes |
+| ---- | ----- |
+| `zstdCompressInto(inp, dst, level=0, dict="")` (zstdf.nim) / `zstdCompress(data, level=0, dict="")` | real LZ + full entropy encode: Huffman literals (package-merge lengths, direct or FSE weights, 1/4 streams) and per-block FSE sequence tables chosen by estimated cost (predefined/RLE/custom/repeat), checksum on; levels map to window (512KB..8MB) and greedy/lazy parse; optional raw or formatted dictionary as match prefix |
+| `zstdDecompressInto(inp, dst, dict="")` (zstdf.nim) / `zstdDecompress` | concatenated frames, skippable skipped; optional dictionary (ID-checked), rejects reserved bits and bad checksums |
+| `zstdDecompressFile(src, dst, dict="")` (zstdf.nim) | bounded (mmap input + per-block scratch + retained window, streaming xxHash64), deletes partial output on error |
+| `openZstdReader` (formats/zstd.nim:32) | reader frontend |
+
+Checks: header rules, per-frame content size, xxHash64 content checksum.
+
+Limitations (v1):
+
+- Dictionaries (raw content and formatted) are supported in both directions; frames naming a missing or mismatched dictionary ID raise cleanly, and dictionary prefixes stop being matchable once Window_Size bytes have been decoded. Treeless Huffman and repeat FSE table reuse across blocks are used when cheaper; output is always valid (reference `zstd` CLI decodes it), though the simple hash-chain match finder still leaves ratios above the reference CLI on some match-heavy inputs at high levels.
+- Match finder is hash-chain fast/LZ-style with single-step lazy at higher levels; windows cap at 8MB by level map.
+
 ## brotli, cfBrotli (.br)
 
 Wrapper `src/archive/formats/brotli.nim:21` (`Brotli{quality 0..11, windowBits 10..24}`, `defaultBrotli = quality 11 / wbits 16`). Backend is `nbrotli` (hard require).

@@ -6,7 +6,7 @@ Source of truth is `README.md` roadmap plus the notes below. RAR is excluded her
 
 - tar (ustar/pax, symlinks, hardlinks, insert/append).
 - zip (deflate/store, insert/replace).
-- gzip (`.gz`), zlib (`.zz`), lz4 (`.lz4`), bzip2 (`.bz2`).
+- gzip (`.gz`), zlib (`.zz`), lz4 (`.lz4`), bzip2 (`.bz2`), zstd (`.zst`, own decoder plus LZ entropy encoder with dictionary support).
 - Brotli (`.br`) via `nbrotli`: decode full, store-only encode (SIMD-accelerated internally).
 - `identify` by name and magic bytes, `CompressedArchive` tar.gz-style composition.
 - Virtual filesystem (`DirFS`, `ArchiveFS`, `DeepFS`, path helpers).
@@ -15,7 +15,6 @@ Source of truth is `README.md` roadmap plus the notes below. RAR is excluded her
 ## Partial or missing
 
 - xz (`.xz`, LZMA2 framing + range coder): not implemented.
-- zstd (`.zst`): not implemented.
 - snappy/s2 (`.sz`/`.s2`): not implemented.
 - lzip (`.lz`), minlz (`.mz`): not implemented.
 - 7z read/write: needs new port; public-domain LZMA SDK reference.
