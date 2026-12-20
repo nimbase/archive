@@ -366,8 +366,13 @@ proc resetUnpack*(st: UnpackState; dictSize, algoVer: int) =
   st.alignMode = false
   st.algoVer = algoVer
 
-proc emitByte(st: UnpackState; output: var string; b: byte) =
-  output.add(char(b))
+proc emitByte(st: UnpackState; output: var string; b: byte;
+    outLimit: uint64) =
+  ## Append to the window always; append to `output` only within the
+  ## declared size. Bytes past the limit are overrun: retained in the
+  ## window for later solid members, never emitted (UnRAR semantics).
+  if output.len.uint64 < outLimit:
+    output.add(char(b))
   st.window[st.wpos] = b
   st.wpos += 1
   if st.wpos >= st.dictSize:
@@ -403,8 +408,11 @@ proc windowZeros(st: UnpackState; n: int) =
 
 proc emitMatch(st: UnpackState; output: var string; dist, length: uint64;
     outLimit: uint64) =
-  if output.len.uint64 + length > outLimit:
-    raise newException(RarCodecError, "rar: match exceeds output limit")
+  ## Generate the full run into `output` and the window (so doubling and
+  ## window evolution are exact), then truncate `output` back to the
+  ## declared size: overrun bytes stay in the window for later solid
+  ## members but are not part of this member's output. The transient
+  ## excess is one match length, bounded by the length-slot alphabet.
   let totalLen = int(length)
   let start = output.len
   output.setLen(start + totalLen)
@@ -447,13 +455,130 @@ proc emitMatch(st: UnpackState; output: var string; dist, length: uint64;
       st.windowAppend(addr output[start + produced], n)
       produced += n
       done += n
+  if output.len.uint64 > outLimit:
+    output.setLen(int(outLimit))
+
+# ---------- past-declared stream handling ----------
+#
+# Decoders stop emitting symbols at the declared size. What remains in the
+# block must then be only filter records and zero padding; genuine symbols
+# past the declared size fail the member (matching reference decoders).
+# The crossing match's tail has already been retained in the window by
+# emitMatch/emitStagedMatchOverrun. Later blocks of the same member are
+# walked only to harvest their tables for a solid successor.
+
+proc refusePastDeclared(st: UnpackState; br: BitReader; payloadBits: int) =
+  ## Skip whole filter records in the block remainder, then require every
+  ## remaining payload bit to be zero. Raises when genuine symbols remain.
+  var bits = br
+  while true:
+    var record = bits
+    var whole = false
+    try:
+      whole = decodeSym(st.mainT, record) == 256
+      if whole:
+        discard readFilter(record, 0)
+        whole = record.read <= payloadBits
+    except CatchableError:
+      whole = false
+    if not whole:
+      break
+    bits = record
+  while bits.read < payloadBits:
+    let n = min(payloadBits - bits.read, 32)
+    if readBits(bits, n) != 0:
+      raise newException(RarCodecError,
+        "rar: stream continues past declared size")
+
+proc tryReadBlockHeader(bytes: ptr UncheckedArray[byte]; pos, dataLen: int):
+    tuple[ok: bool; flags: byte; payloadSize: int; headerLen: int] =
+  ## Parse one LZ block header at `pos`; ok=false on truncation or
+  ## checksum mismatch (past-declared harvesting treats both as the
+  ## member stream simply ending).
+  if pos + 2 > dataLen:
+    return
+  let flags = bytes[pos]
+  let checksum = bytes[pos + 1]
+  let nb =
+    case (flags shr 3) and 3
+    of 0: 1
+    of 1: 2
+    of 2: 3
+    else: return
+  if pos + 2 + nb > dataLen:
+    return
+  var acc = checksum xor flags
+  var payloadSize = 0
+  for i in 0 ..< nb:
+    let b = bytes[pos + 2 + i]
+    acc = acc xor b
+    payloadSize = payloadSize or (int(b) shl (i * 8))
+  if acc != 0x5A:
+    return
+  result = (true, flags, payloadSize, 2 + nb)
+
+proc installTablesFrom(br: var BitReader; st: UnpackState; algoVer: int) =
+  ## Read one block's table lengths and install them (harvest path; the
+  ## main decode loops inline the same steps).
+  let lvl = readLevelLengths(br)
+  let levelT = buildHuff(lvl)
+  let distSyms = if algoVer == 1: rarDistSyms70 else: rarDistSyms50
+  let totalLens = rarMainSyms + distSyms + rarAlignSyms + rarLenSyms
+  let lens = decodeLengths(br, levelT, totalLens)
+  var o = 0
+  st.mainT = buildHuff(lens[o ..< o + rarMainSyms]); o += rarMainSyms
+  st.distT = buildHuff(lens[o ..< o + distSyms]); o += distSyms
+  let alens = lens[o ..< o + rarAlignSyms]; o += rarAlignSyms
+  st.alignT = buildHuff(alens)
+  st.lenT = buildHuff(lens[o ..< o + rarLenSyms])
+  st.alignMode = false
+  for L in alens:
+    if L != 4:
+      st.alignMode = true
+      break
+  st.tablesOk = true
+  st.algoVer = algoVer
+
+proc harvestPastDeclared(st: UnpackState;
+    bytes: ptr UncheckedArray[byte]; pos: var int; dataLen, algoVer: int) =
+  ## Walk blocks after the declared size was reached: harvest tables for
+  ## a solid successor, refuse-check bits. Structural failure ends the
+  ## harvest quietly (the packed slice simply ends — e.g. intermediate
+  ## solid members whose last block carries no last-block flag); a
+  ## refuse failure (genuine symbols) propagates.
+  while true:
+    let hdr = tryReadBlockHeader(bytes, pos, dataLen)
+    if not hdr.ok:
+      return
+    if pos + hdr.headerLen + hdr.payloadSize > dataLen:
+      return
+    var br = initBitReader(
+      cast[pointer](addr bytes[pos + hdr.headerLen]), hdr.payloadSize)
+    try:
+      if (hdr.flags and 0x80) != 0:
+        installTablesFrom(br, st, algoVer)
+      elif not st.tablesOk:
+        return
+    except CatchableError:
+      return
+    let finalBits = min(int(hdr.flags and 7) + 1, 8)
+    let payloadBits =
+      if hdr.payloadSize == 0: 0
+      else: (hdr.payloadSize - 1) * 8 + finalBits
+    refusePastDeclared(st, br, payloadBits)
+    pos += hdr.headerLen + hdr.payloadSize
+    if (hdr.flags and 0x40) != 0:
+      return
 
 proc decodeMember*(st: UnpackState; data: pointer; dataLen: int;
     outLimit: uint64; algoVer: int): string =
   ## Decode one file's compressed stream (STORE excluded by caller).
-  ## Stops at the last-block marker or when `outLimit` bytes are out;
-  ## raises on truncation or structural errors.
+  ## Stops at the last-block marker; bytes produced past `outLimit` (the
+  ## declared size) are retained in the window for later solid members
+  ## but excluded from the result (final-match-overrun semantics).
+  ## Raises on truncation or structural errors.
   let bytes = cast[ptr UncheckedArray[byte]](data)
+  let totalStart = st.total
   var pos = 0
   var filters: seq[RarFilter] = @[]
   let distSyms = if algoVer == 1: rarDistSyms70 else: rarDistSyms50
@@ -511,13 +636,11 @@ proc decodeMember*(st: UnpackState; data: pointer; dataLen: int;
     while br.read < payloadBits and result.len.uint64 < outLimit:
       let s = decodeSym(st.mainT, br)
       if s < 256:
-        if result.len.uint64 >= outLimit:
-          raise newException(RarCodecError, "rar: exceeds output limit")
-        st.emitByte(result, byte(s))
+        st.emitByte(result, byte(s), outLimit)
       elif s == 256:
         if filters.len >= rarMaxFilters:
           raise newException(RarCodecError, "rar: too many filters")
-        let f = readFilter(br, result.len.uint64)
+        let f = readFilter(br, st.total - totalStart)
         if f.len > rarMaxFilterLen.uint64:
           raise newException(RarCodecError, "rar: filter too large")
         filters.add(f)
@@ -532,10 +655,8 @@ proc decodeMember*(st: UnpackState; data: pointer; dataLen: int;
         let length = lengthFromSlot(lslot, lextra)
         if d == 0:
           # Uninitialized rep: zero-fill per format rule.
-          if result.len.uint64 + length > outLimit:
-            raise newException(RarCodecError, "rar: exceeds output limit")
           for _ in 0 ..< length:
-            st.emitByte(result, 0)
+            st.emitByte(result, 0, outLimit)
         else:
           for i in countdown(repIdx, 1):
             st.reps[i] = st.reps[i - 1]
@@ -568,7 +689,14 @@ proc decodeMember*(st: UnpackState; data: pointer; dataLen: int;
         st.lastLen = length
         st.emitMatch(result, dist, length, outLimit)
     pos += 2 + nb + payloadSize
-    if isLast or result.len.uint64 >= outLimit:
+    if result.len.uint64 >= outLimit:
+      # Declared size reached: the block remainder must be padding/filter
+      # records only, and later blocks (if any) only contribute tables.
+      refusePastDeclared(st, br, payloadBits)
+      if not isLast:
+        harvestPastDeclared(st, bytes, pos, dataLen, algoVer)
+      break
+    if isLast:
       break
   applyFilters(result, filters)
 
@@ -595,10 +723,13 @@ proc flushRarStage(stage: var PooledBuffer[byte]; wf: File;
 proc emitStagedZeros(st: UnpackState; stage: var PooledBuffer[byte];
     wf: File; crc: var uint32; outCnt: var uint64; outLimit: uint64;
     n: int) {.inline.} =
-  ## Zero-fill `n` bytes (out-of-window match rule): staging + window.
-  if outCnt + n.uint64 > outLimit:
-    raise newException(RarCodecError, "rar: exceeds output limit")
-  var left = n
+  ## Zero-fill `n` bytes (out-of-window match rule): the window always
+  ## takes all `n`; staging (file + CRC) takes only the part within the
+  ## declared size — the rest is overrun retained for solid followers.
+  let room =
+    if outLimit > outCnt: outLimit - outCnt else: 0'u64
+  let staged = int(min(n.uint64, room))
+  var left = staged
   while left > 0:
     if stage.len >= stage.cap:
       flushRarStage(stage, wf, crc)
@@ -608,25 +739,73 @@ proc emitStagedZeros(st: UnpackState; stage: var PooledBuffer[byte];
     stage.len += take
     outCnt += take.uint64
     left -= take
+  if n > staged:
+    windowZeros(st, n - staged)
 
 proc emitStagedByte(st: UnpackState; stage: var PooledBuffer[byte];
     wf: File; crc: var uint32; outCnt: var uint64; outLimit: uint64;
     b: byte) {.inline.} =
   ## Single literal byte: mirrors `emitByte` exactly, through staging.
-  if outCnt >= outLimit:
-    raise newException(RarCodecError, "rar: exceeds output limit")
+  ## Past the declared size the byte lands only in the window (overrun).
   if stage.cap < rarFileStageCap:
     raise newException(RarCodecError, "rar: stage too small")
-  if stage.len >= stage.cap:
-    flushRarStage(stage, wf, crc)
-  stage.data[stage.len] = b
-  stage.len += 1
+  if outCnt < outLimit:
+    if stage.len >= stage.cap:
+      flushRarStage(stage, wf, crc)
+    stage.data[stage.len] = b
+    stage.len += 1
+    outCnt += 1
   st.window[st.wpos] = b
   st.wpos += 1
   if st.wpos >= st.dictSize:
     st.wpos = 0
   inc st.total
-  outCnt += 1
+
+proc emitStagedMatchOverrun(st: UnpackState; stage: var PooledBuffer[byte];
+    wf: File; crc: var uint32; outCnt: var uint64; outLimit: uint64;
+    dist, length: uint64) =
+  ## Overrun twin of emitStagedMatch: the full run lands in the window;
+  ## only the part within the declared size is staged to the file.
+  ## Production is chunked through a stack buffer — each chunk snapshots
+  ## the dist-back ring bytes before appending them, which reproduces
+  ## seed + doubling exactly (the run is dist-periodic) without needing
+  ## a stage-sized buffer for the discarded tail.
+  let totalLen = int(length)
+  let stagedTotal = int(min(length,
+    if outLimit > outCnt: outLimit - outCnt else: 0'u64))
+  var zeroCount = 0
+  if dist == 0 or dist > st.dictSize.uint64:
+    zeroCount = totalLen
+  elif dist > st.total:
+    zeroCount = min(totalLen, int(dist - st.total))
+  var staged = 0
+  if zeroCount > 0:
+    emitStagedZeros(st, stage, wf, crc, outCnt, outLimit, zeroCount)
+    staged = min(zeroCount, stagedTotal)
+  var buf: array[8192, byte]
+  var produced = zeroCount
+  while produced < totalLen:
+    let chunk = min(totalLen - produced, buf.len)
+    var srcIdx = st.wpos - int(dist)
+    if srcIdx < 0:
+      srcIdx += st.dictSize
+    let seg1 = min(chunk, st.dictSize - srcIdx)
+    copyMem(addr buf[0], addr st.window[srcIdx], seg1)
+    if chunk > seg1:
+      copyMem(addr buf[seg1], addr st.window[0], chunk - seg1)
+    windowAppend(st, addr buf[0], chunk)
+    produced += chunk
+    let sTake = min(chunk, stagedTotal - staged)
+    var soff = 0
+    while soff < sTake:
+      if stage.len >= stage.cap:
+        flushRarStage(stage, wf, crc)
+      let t = min(sTake - soff, stage.cap - stage.len)
+      copyMem(addr stage.data[stage.len], addr buf[soff], t)
+      stage.len += t
+      soff += t
+    staged += sTake
+    outCnt += sTake.uint64
 
 proc emitStagedMatch(st: UnpackState; stage: var PooledBuffer[byte];
     wf: File; crc: var uint32; outCnt: var uint64; outLimit: uint64;
@@ -639,11 +818,14 @@ proc emitStagedMatch(st: UnpackState; stage: var PooledBuffer[byte];
   ## stable stage exactly like the original extends within its output
   ## string (never from a window region concurrently being written).
   ## The window then takes the run in one bulk append from the stage.
-  if outCnt + length > outLimit:
-    raise newException(RarCodecError, "rar: match exceeds output limit")
-  let totalLen = int(length)
+  ## A run crossing the declared size takes the overrun path instead.
   if stage.cap < rarFileStageCap:
     raise newException(RarCodecError, "rar: stage too small")
+  if outCnt + length > outLimit:
+    emitStagedMatchOverrun(st, stage, wf, crc, outCnt, outLimit,
+      dist, length)
+    return
+  let totalLen = int(length)
   if totalLen > stage.cap - stage.len:
     flushRarStage(stage, wf, crc)
     if totalLen > stage.cap - stage.len:
@@ -703,7 +885,8 @@ proc decodeRarMemberToFile*(st: UnpackState; data: pointer; dataLen: int;
   ## entry and return) instead of a retained string. Returns the raw byte
   ## count, CRC32 of the raw bytes, and the post-filter list for the
   ## caller to apply via `applyRarFiltersToFile`. Solid-group state
-  ## (`st`) evolves exactly as in `decodeMember`.
+  ## (`st`) evolves exactly as in `decodeMember`, including retaining
+  ## overrun bytes past `outLimit` in the window (never staged).
   if stage.cap < rarFileStageCap:
     raise newException(RarCodecError, "rar: stage too small")
   if stage.len != 0:
@@ -713,6 +896,7 @@ proc decodeRarMemberToFile*(st: UnpackState; data: pointer; dataLen: int;
   var filters: seq[RarFilter] = @[]
   var outCnt: uint64 = 0
   var crc: uint32 = 0xFFFFFFFF'u32
+  let totalStart = st.total
   let distSyms = if algoVer == 1: rarDistSyms70 else: rarDistSyms50
   while true:
     if pos + 2 > dataLen:
@@ -768,13 +952,11 @@ proc decodeRarMemberToFile*(st: UnpackState; data: pointer; dataLen: int;
     while br.read < payloadBits and outCnt < outLimit:
       let s = decodeSym(st.mainT, br)
       if s < 256:
-        if outCnt >= outLimit:
-          raise newException(RarCodecError, "rar: exceeds output limit")
         emitStagedByte(st, stage, wf, crc, outCnt, outLimit, byte(s))
       elif s == 256:
         if filters.len >= rarMaxFilters:
           raise newException(RarCodecError, "rar: too many filters")
-        let f = readFilter(br, outCnt)
+        let f = readFilter(br, st.total - totalStart)
         if f.len > rarMaxFilterLen.uint64:
           raise newException(RarCodecError, "rar: filter too large")
         filters.add(f)
@@ -790,8 +972,6 @@ proc decodeRarMemberToFile*(st: UnpackState; data: pointer; dataLen: int;
         let length = lengthFromSlot(lslot, lextra)
         if d == 0:
           # Uninitialized rep: zero-fill per format rule.
-          if outCnt + length > outLimit:
-            raise newException(RarCodecError, "rar: exceeds output limit")
           emitStagedZeros(st, stage, wf, crc, outCnt, outLimit, int(length))
         else:
           for i in countdown(repIdx, 1):
@@ -825,7 +1005,12 @@ proc decodeRarMemberToFile*(st: UnpackState; data: pointer; dataLen: int;
         st.lastLen = length
         emitStagedMatch(st, stage, wf, crc, outCnt, outLimit, dist, length)
     pos += 2 + nb + payloadSize
-    if isLast or outCnt >= outLimit:
+    if outCnt >= outLimit:
+      refusePastDeclared(st, br, payloadBits)
+      if not isLast:
+        harvestPastDeclared(st, bytes, pos, dataLen, algoVer)
+      break
+    if isLast:
       break
   flushRarStage(stage, wf, crc)
   result = (outCnt, crc xor 0xFFFFFFFF'u32, filters)

@@ -1,7 +1,8 @@
-import std/[unittest, tables, strutils, options, random]
+import std/[unittest, tables, strutils, options, random, sequtils]
 import std/unicode
 import buffalo
-from std/os import joinPath, getTempDir, removeFile, removeDir, symlinkExists
+from std/os import joinPath, getTempDir, removeFile, removeDir, symlinkExists,
+  createDir
 import archive/types
 import archive/io
 import archive/files
@@ -10,6 +11,8 @@ import archive/formats/rar
 import archive/formats/rarcodec
 import archive/formats/rarenc
 import archive/formats/rarcrypt
+import archive/formats/blake2sp
+import std/times
 import nimcypher/utils as ncUtils
 import archive/vfs
 import archive
@@ -1235,3 +1238,499 @@ suite "rar5 streaming to-dir":
     finally:
       try: removeFile(src) except OSError: discard
       try: removeDir(outd) except OSError: discard
+
+# ---------- BLAKE2sp + interop fixtures (copied from bitplane/rars) ----------
+
+proc fxPath(name: string): string = joinPath("tests", "testdata/rar", name)
+
+proc crcOf(data: string): string =
+  if data.len == 0:
+    return "00000000"
+  result = toHex(int(crc32Update(0xFFFFFFFF'u32, unsafeAddr data[0],
+    data.len) xor 0xFFFFFFFF'u32), 8)
+
+proc fxCollect(path: string; pwd = ""): Table[string, string] =
+  ## Regular-file contents by archive name, opened in walk order.
+  var ctx: ArchiveContext
+  var acc = initTable[string, string]()
+  let blob = readFile(path)
+  extractRar(Rar(password: pwd), ctx, openInputString(blob)) do (
+      c: ArchiveContext; info: FileInfo):
+    if info.isRegular():
+      acc[info.nameInArchive] = readAll(info.open())
+  result = acc
+
+proc fxCollectVols(paths: openArray[string]; pwd = ""): Table[string, string] =
+  var ctx: ArchiveContext
+  var acc = initTable[string, string]()
+  var inps: seq[Input] = @[]
+  for p in paths:
+    inps.add(openInputString(readFile(p)))
+  extractRarVolumes(Rar(password: pwd), ctx, inps) do (
+      c: ArchiveContext; info: FileInfo):
+    if info.isRegular():
+      acc[info.nameInArchive] = readAll(info.open())
+  result = acc
+
+proc fxVolPaths(base: string; count: int): seq[string] =
+  for i in 1 .. count:
+    result.add(fxPath(base & ".part" & $i & ".rar"))
+
+suite "rar5 blake2sp":
+  proc hexOf(a: array[32, byte]): string =
+    for b in a:
+      result.add(toHex(int(b), 2).toLowerAscii())
+  test "public vectors":
+    check hexOf(hashBlake2sp(newSeq[byte](0))) ==
+      "dd0e891776933f43c7d032b08a917e25741f8aa9a12c12e1cac8801500f2ca4f"
+    check hexOf(hashBlake2sp("abc".toOpenArrayByte(0, 2))) ==
+      "70f75b58f1fecab821db43c88ad84edde5a52600616cd22517b7bb14d440a7d5"
+  test "stripe boundaries and incremental chunking":
+    # Oracle: independent tree hash (hashlib.blake2s fanout=8 depth=2) and
+    # the rars test vectors for the i%251 pattern.
+    let cases = [
+      (1, "a6b9eecc25227ad788c99d3f236debc8da408849e9a5178978727a81457f7239"),
+      (64, "52603b6cbfad4966cb044cb267568385cf35f21e6c45cf30aed19832cb51e9f5"),
+      (65, "fff24d3cc729d395daf978b0157306cb495797e6c8dca1731d2f6f81b849baae"),
+      (512, "8d9e357863298dd8364b7caf4234317f8a49f180d788b7abffb521925f1e1ff1"),
+      (4097, "055d3f5f5440fe6c8dd0dcceb503b93caa03a533b71b1e47b4fdcb5577b8762a"),
+      (65536, "f31ebaad05d2ead9e476110facfaaf38141a58d53da972a09be1d9e22e0a94ad"),
+    ]
+    for (len, expected) in cases:
+      var data = newSeq[byte](len)
+      for i in 0 ..< len:
+        data[i] = byte(i mod 251)
+      check hexOf(hashBlake2sp(data)) == expected
+      for chunk in [1, 63, 64, 511, 4097]:
+        var h = initBlake2spHasher()
+        var off = 0
+        while off < len:
+          let n = min(chunk, len - off)
+          updateBlake2sp(h, data.toOpenArray(off, off + n - 1))
+          off += n
+        check hexOf(finalizeBlake2sp(h)) == expected
+
+suite "rar5 interop fixtures":
+  test "stored and algorithm-version verdicts":
+    check fxCollect(fxPath("stored.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    check fxCollect(fxPath("algorithm_version_2_stored.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    # compressed member with version 2 lists but fails on open
+    var ctx: ArchiveContext
+    var names: seq[string] = @[]
+    extractRar(Rar(), ctx, openInputString(readFile(
+      fxPath("algorithm_version_2.rar")))) do (
+        c: ArchiveContext; info: FileInfo):
+      names.add(info.nameInArchive)
+    check names == @["mid.txt"]
+    expect(ArchiveError):
+      discard fxCollect(fxPath("algorithm_version_2.rar"))
+    expect(ArchiveError):
+      discard fxCollect(fxPath("first_block_without_tables.rar"))
+  test "methods, solid, filters":
+    for f in ["m1_fastest.rar", "m3_default.rar", "m5_max.rar"]:
+      let got = fxCollect(fxPath(f))
+      check got["bigtext_64k.bin"].len == 65536
+      check crcOf(got["bigtext_64k.bin"]) == "DDC95682"
+    let multi = fxCollect(fxPath("multifile.rar"))
+    check multi["hello.txt"] == "Hello, RAR 5.0 fixture world.\n"
+    check multi["tiny.txt"] == "AAAAAAAA\n"
+    check crcOf(multi["random_4k.bin"]) == "B9C54415"
+    let solid = fxCollect(fxPath("solid.rar"))
+    check solid["tiny.txt"] == "AAAAAAAA\n"
+    check fxCollect(fxPath("with_quickopen.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    check fxCollect(fxPath("with_all_services.rar")).len == 2
+    check fxCollect(fxPath("filter_e8.rar"))["x86_e8_stream.bin"].len ==
+      196608
+    check crcOf(fxCollect(fxPath("filter_e8.rar"))["x86_e8_stream.bin"]) ==
+      "E0F3971F"
+    check crcOf(fxCollect(fxPath("filter_e8e9.rar"))[
+      "x86_e8e9_stream.bin"]) == "DC573E1B"
+    check crcOf(fxCollect(fxPath("filter_arm.rar"))[
+      "arm_synthetic.bin"]) == "86D7BA37"
+    check crcOf(fxCollect(fxPath("filter_delta.rar"))[
+      "delta_4ch_ramp.bin"]) == "A303B91F"
+    check fxCollect(fxPath("empty_file.rar"))["empty.bin"] == ""
+  test "blake2sp authoritative over crc32":
+    # CRC32 field is wrong by one bit; BLAKE2sp is correct. Reference
+    # readers extract this clean (hash precedence).
+    check fxCollect(fxPath("crc32_wrong_beside_blake2sp.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    check fxCollect(fxPath("stored_blake2.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    # Corrupting the stored payload must still fail (hash is checked).
+    var blob = readFile(fxPath("stored_blake2.rar"))
+    let needle = "Hello, RAR 5.0 fixture world.\n"
+    let off = blob.find(needle)
+    check off >= 0
+    blob[off] = chr(ord(blob[off]) xor 1)
+    var ctx: ArchiveContext
+    expect(ArchiveError):
+      extractRar(Rar(), ctx, openInputString(blob)) do (
+          c: ArchiveContext; info: FileInfo):
+        if info.isRegular():
+          discard readAll(info.open())
+  test "zero fill and final match overrun":
+    let z = fxCollect(fxPath("zero_fill_out_of_window.rar"))
+    check z["zerofill.bin"].len == 240
+    check crcOf(z["zerofill.bin"]) == "FF5921F9"
+    let ov = fxCollect(fxPath("final_match_overrun.rar"))
+    check ov["first.bin"].len == 1990
+    check crcOf(ov["first.bin"]) == "BE95C755"
+    check ov["second.bin"].len == 1050
+    check crcOf(ov["second.bin"]) == "35AAA89F"
+  test "password fixtures":
+    for f in ["password_aes.rar", "password_crc32.rar"]:
+      check fxCollect(fxPath(f), "password")["hello.txt"] ==
+        "Hello, RAR 5.0 fixture world.\n"
+      expect(ArchiveError):
+        discard fxCollect(fxPath(f), "wrong")
+      expect(ArchiveError):
+        discard fxCollect(fxPath(f))
+    check fxCollect(fxPath("header_encrypted.rar"), "password")[
+      "hello.txt"] == "Hello, RAR 5.0 fixture world.\n"
+    expect(ArchiveError):
+      discard fxCollect(fxPath("header_encrypted.rar"))
+    expect(ArchiveError):
+      discard fxCollect(fxPath("header_encrypted.rar"), "wrong")
+    check crcOf(fxCollect(fxPath("header_encrypted_comment.rar"),
+      "password")["hello.txt"]) == "61FD4C21"
+    check fxCollect(fxPath("winrar721_header_encrypted_quickopen.rar"),
+      "Password")["tmp/rars-threshold2-8191/random.bin"].len == 8191
+    let hp = fxCollect(fxPath("rar723_unix_hp_qo_rr.rar"), "rars")
+    check crcOf(hp["first.txt"]) == "6E893491"
+    check crcOf(hp["second.txt"]) == "1FADF9CE"
+    check fxCollect(fxPath("zeroed_password_check.rar"),
+      "secret")["s.txt"].len == 34
+    expect(ArchiveError):
+      discard fxCollect(fxPath("zeroed_password_check.rar"), "wrong")
+  test "unix defaults, services, comments, metadata names":
+    for f in ["rar723_unix_defaults.rar", "rar723_unix_qo_rr_comment.rar"]:
+      let got = fxCollect(fxPath(f))
+      check crcOf(got["first.txt"]) == "6E893491"
+      check crcOf(got["second.txt"]) == "1FADF9CE"
+    check fxCollect(fxPath("subdata_size_underflow.rar"))["hello.txt"] ==
+      "Hello, RAR 5.0 fixture world.\n"
+    check fxCollect(fxPath("ams_archive_name_rar721.rar"))["hello7.txt"] ==
+      "Hello, RAR 7.21 fixture world.\n"
+    var ctx: ArchiveContext
+    let cmt = readRarComment(ctx, openInputString(readFile(
+      fxPath("with_comment.rar"))))
+    check cmt == "This is the archive comment.\n\x00"
+    check readRarComment(ctx, openInputString(readFile(
+      fxPath("rar723_unix_qo_rr_comment.rar")))) ==
+      "rars preservation fixture\n"
+  test "rar5 compat solid stream keeps history across coding versions":
+    let path = fxPath("rar723_rar5_compat_solid.rar")
+    # Default caps refuse the >4GiB dictionary on open (listing works).
+    let capped = ArchiveContext()
+    var listed: seq[string] = @[]
+    extractRar(Rar(), capped, openInputString(readFile(path))) do (
+        c: ArchiveContext; info: FileInfo):
+      listed.add(info.nameInArchive)
+      if info.isRegular():
+        expect(ArchiveError):
+          discard readAll(info.open())
+    check listed.len == 3
+  test "rar5 compat solid decodes with raised dict cap":
+    let got = fxCollect(fxPath("rar723_rar5_compat_solid.rar"))
+    check got["first.txt"].len == 20000
+    check crcOf(got["first.txt"]) == "BD2AA6C3"
+    check crcOf(got["second.txt"]) == "3F36CB99"
+    check crcOf(got["third.txt"]) == "D536F5A7"
+  test "flat links: hardlink, filecopy, symlinks":
+    var ctx: ArchiveContext
+    var kinds = initTable[string, string]()
+    var bodies = initTable[string, string]()
+    var targets = initTable[string, string]()
+    extractRar(Rar(), ctx, openInputString(readFile(
+      fxPath("flat_links.rar")))) do (c: ArchiveContext; info: FileInfo):
+      if info.isDir():
+        kinds[info.nameInArchive] = "dir"
+      elif info.isSymlink():
+        kinds[info.nameInArchive] = "symlink"
+        targets[info.nameInArchive] = info.linkTarget
+      elif info.isHardlink():
+        kinds[info.nameInArchive] = "hardlink"
+        targets[info.nameInArchive] = info.linkTarget
+        bodies[info.nameInArchive] = readAll(info.open())
+      elif info.isRegular():
+        kinds[info.nameInArchive] = "file"
+        bodies[info.nameInArchive] = readAll(info.open())
+    check kinds["b/hard.txt"] == "hardlink"
+    check targets["b/hard.txt"] == "c/target.txt"
+    check bodies["b/hard.txt"] == "target\n"
+    check kinds["b/copy.txt"] == "file"
+    check bodies["b/copy.txt"] == "target\n"
+    check targets["a/abs.txt"] == "/etc/hosts"
+    check targets["a/sym.txt"] == "../c/target.txt"
+    check targets["a/near.txt"] == "local.txt"
+    check kinds["a"] == "dir"
+    # Compressed solid target (wild/rarfile hardlinks)
+    let wild = fxPath("wild/rarfile_hlink.rar")
+    var ctx2: ArchiveContext
+    var contents = initTable[string, string]()
+    var hardKinds = initTable[string, bool]()
+    extractRar(Rar(), ctx2, openInputString(readFile(wild))) do (
+        c: ArchiveContext; info: FileInfo):
+      hardKinds[info.nameInArchive] = info.isHardlink()
+      if info.isRegular() or info.isHardlink():
+        contents[info.nameInArchive] = readAll(info.open())
+    check contents["stest1.txt"].len == 2048
+    check hardKinds["stest2.txt"]
+    check contents["stest2.txt"] == contents["stest1.txt"]
+    check contents["stest3.txt"] == contents["stest1.txt"]
+  test "multivolume sets":
+    check crcOf(fxCollectVols(fxVolPaths("multivol", 3))[
+      "random_4k.bin"]) == "B9C54415"
+    check crcOf(fxCollectVols(fxVolPaths("stored_multivol", 3))[
+      "random_4k.bin"]) == "B9C54415"
+    let solidV = fxCollectVols([fxPath("solid_multivol.part01.rar"),
+      fxPath("solid_multivol.part02.rar"), fxPath("solid_multivol.part03.rar"),
+      fxPath("solid_multivol.part04.rar"), fxPath("solid_multivol.part05.rar"),
+      fxPath("solid_multivol.part06.rar")])
+    check crcOf(solidV["bigtext_64k.bin"]) == "DDC95682"
+    let rev = fxCollectVols((1 .. 5).toSeq.mapIt(
+      fxPath("multivol_rev.part" & $it & ".rar")))
+    check crcOf(rev["random_16k.bin"]) == "80C54DA6"
+    let enc = fxCollectVols(fxVolPaths("encrypted_multivol", 3), "password")
+    check crcOf(enc["random_4k.bin"]) == "B9C54415"
+    expect(ArchiveError):
+      discard fxCollectVols(fxVolPaths("encrypted_multivol", 3))
+    var members = fxCollectVols([fxPath("encrypted_members_multivol.part1.rar"),
+      fxPath("encrypted_members_multivol.part2.rar"),
+      fxPath("encrypted_members_multivol.part3.rar"),
+      fxPath("encrypted_members_multivol.part4.rar")], "password")
+    check crcOf(members["m1.bin"]) == "2D62B28B"
+    check crcOf(members["m2.bin"]) == "9AC9E626"
+    check crcOf(members["m3.bin"]) == "E8045ECC"
+    check crcOf(members["m4.bin"]) == "64C8DBC2"
+    let hp = fxCollectVols((1 .. 3).toSeq.mapIt(
+      fxPath("header_encrypted_stored_multivol.part" & $it & ".rar")),
+      "password")
+    check hp["stored_4k.bin"].len == 4096
+    check crcOf(hp["stored_4k.bin"]) == "A087A9AF"
+    # Plaintext volume spliced into the header-encrypted set is refused.
+    expect(ArchiveError):
+      discard fxCollectVols([fxPath("header_encrypted_stored_multivol.part1.rar"),
+        fxPath("plaintext_stored_multivol.part2.rar"),
+        fxPath("header_encrypted_stored_multivol.part3.rar")], "password")
+    check crcOf(fxCollectVols(fxVolPaths("htb_multivol", 3))[
+      "payload.bin"]) == "796034E6"
+    check crcOf(fxCollectVols(fxVolPaths("htb_multivol_p", 3),
+      "password")["payload.bin"]) == "BB4DF53B"
+    check crcOf(fxCollectVols(fxVolPaths("htb_multivol_hp", 4),
+      "password")["payload.bin"]) == "BB4DF53B"
+    let ren = fxCollectVols([fxPath("renamed_continuation.part01.rar"),
+      fxPath("renamed_continuation.part02.rar")])
+    check ren["payload.txt"].len == 29217
+    check crcOf(ren["payload.txt"]) == "5EACD9A0"
+  test "streaming to-dir over interop fixtures":
+    let cases = [
+      ("stored.rar", "", "hello.txt", "Hello, RAR 5.0 fixture world.\n"),
+      ("final_match_overrun.rar", "", "second.bin", ""),
+      ("header_encrypted.rar", "password", "hello.txt",
+        "Hello, RAR 5.0 fixture world.\n"),
+    ]
+    for (fname, pwd, member, expectContent) in cases:
+      let outd = joinPath(getTempDir(), "nim_rar_fx_stream_out")
+      removeDir(outd)
+      try:
+        var ctx: ArchiveContext
+        extractRarToDirStreaming(Rar(password: pwd), fxPath(fname), outd, ctx)
+        let got = readFile(joinPath(outd, member))
+        if expectContent.len > 0:
+          check got == expectContent
+        elif fname == "final_match_overrun.rar":
+          check got.len == 1050
+          check crcOf(got) == "35AAA89F"
+          check crcOf(readFile(joinPath(outd, "first.bin"))) == "BE95C755"
+      finally:
+        removeDir(outd)
+    # flat_links via streaming: hardlink + copy materialize from disk
+    let outd2 = joinPath(getTempDir(), "nim_rar_fx_links_out")
+    removeDir(outd2)
+    try:
+      var ctx: ArchiveContext
+      extractRarToDirStreaming(Rar(), fxPath("flat_links.rar"), outd2, ctx)
+      check readFile(joinPath(outd2, "b/hard.txt")) == "target\n"
+      check readFile(joinPath(outd2, "b/copy.txt")) == "target\n"
+      check symlinkExists(joinPath(outd2, "a/sym.txt"))
+    finally:
+      removeDir(outd2)
+
+suite "rar5 walk protocol":
+  proc walkArchive(): seq[FileInfo] =
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), [
+      FsEntry(path: "dir", meta: FileMeta(name: "dir", isDir: true),
+        data: ""),
+      FsEntry(path: "dir/a.txt", meta: FileMeta(name: "a.txt", size: 5,
+        isRegular: true), data: "alpha"),
+      FsEntry(path: "dir/sub", meta: FileMeta(name: "sub", isDir: true),
+        data: ""),
+      FsEntry(path: "dir/sub/b.txt", meta: FileMeta(name: "b.txt", size: 4,
+        isRegular: true), data: "beta"),
+      FsEntry(path: "top.txt", meta: FileMeta(name: "top.txt", size: 5,
+        isRegular: true), data: "gamma"),
+    ], ".", "")
+    let dst = newOutput()
+    archiveRar(Rar(), ctx, dst, files)
+    result = @[]
+    var infos: seq[FileInfo] = @[]
+    extractRar(Rar(), ctx, toInput(dst)) do (c: ArchiveContext; info: FileInfo):
+      infos.add(info)
+      if info.isRegular():
+        discard readAll(info.open())
+    result = infos
+
+  test "SkipDir suppresses subtree, SkipAll stops":
+    let blobFiles = walkArchive()
+    check blobFiles.len == 5
+    # Rebuild the blob through the same helper path for handler tests:
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), [
+      FsEntry(path: "dir", meta: FileMeta(name: "dir", isDir: true),
+        data: ""),
+      FsEntry(path: "dir/a.txt", meta: FileMeta(name: "a.txt", size: 5,
+        isRegular: true), data: "alpha"),
+      FsEntry(path: "top.txt", meta: FileMeta(name: "top.txt", size: 5,
+        isRegular: true), data: "gamma"),
+    ], ".", "")
+    let dst = newOutput()
+    archiveRar(Rar(), ctx, dst, files)
+    let blob = take(dst)
+    var seen: seq[string] = @[]
+    extractRar(Rar(), ctx, openInputString(blob)) do (
+        c: ArchiveContext; info: FileInfo):
+      seen.add(info.nameInArchive)
+      if info.isDir() and info.nameInArchive == "dir":
+        raise newException(SkipDir, "skip")
+    check seen == @["dir", "top.txt"]
+    seen = @[]
+    extractRar(Rar(), ctx, openInputString(blob)) do (
+        c: ArchiveContext; info: FileInfo):
+      seen.add(info.nameInArchive)
+      raise newException(SkipAll, "stop")
+    check seen == @["dir"]
+  test "handler errors wrap, continueOnError skips":
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), [
+      FsEntry(path: "a.txt", meta: FileMeta(name: "a.txt", size: 5,
+        isRegular: true), data: "alpha"),
+      FsEntry(path: "b.txt", meta: FileMeta(name: "b.txt", size: 4,
+        isRegular: true), data: "beta"),
+      FsEntry(path: "c.txt", meta: FileMeta(name: "c.txt", size: 5,
+        isRegular: true), data: "gamma"),
+    ], ".", "")
+    let dst = newOutput()
+    archiveRar(Rar(), ctx, dst, files)
+    let blob = take(dst)
+    expect(ArchiveError):
+      extractRar(Rar(), ctx, openInputString(blob)) do (
+          c: ArchiveContext; info: FileInfo):
+        if info.nameInArchive == "b.txt":
+          raise newException(ValueError, "boom")
+    var seen: seq[string] = @[]
+    extractRar(Rar(continueOnError: true), ctx, openInputString(blob)) do (
+        c: ArchiveContext; info: FileInfo):
+      seen.add(info.nameInArchive)
+      if info.nameInArchive == "b.txt":
+        raise newException(ValueError, "boom")
+    check seen == @["a.txt", "b.txt", "c.txt"]
+  test "hardlink writer round trip":
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), [
+      FsEntry(path: "real.txt", meta: FileMeta(name: "real.txt", size: 4,
+        isRegular: true), data: "data"),
+      FsEntry(path: "hard.txt", meta: FileMeta(name: "hard.txt", size: 4,
+        isRegular: true, isHardlink: true), data: "", linkTarget: "real.txt"),
+    ], ".", "")
+    let dst = newOutput()
+    archiveRar(Rar(), ctx, dst, files)
+    var seenHard = false
+    var hardBody = ""
+    extractRar(Rar(), ctx, toInput(dst)) do (
+        c: ArchiveContext; info: FileInfo):
+      if info.isHardlink():
+        seenHard = true
+        check info.linkTarget == "real.txt"
+        hardBody = readAll(info.open())
+    check seenHard
+    check hardBody == "data"
+
+suite "rar5 context password and volume discovery":
+  test "ctx.password drives high-level extract and archive":
+    let path = fxPath("header_encrypted.rar")
+    var ctx: ArchiveContext
+    ctx.password = "password"
+    var got = ""
+    extractFile(path, proc(c: ArchiveContext; info: FileInfo) =
+      if info.isRegular():
+        got = readAll(info.open()), ctx)
+    check got == "Hello, RAR 5.0 fixture world.\n"
+    expect(ArchiveError):
+      var ctx2: ArchiveContext
+      extractFile(path, proc(c: ArchiveContext; info: FileInfo) =
+        discard, ctx2)
+  test "multivolume discovery via extractFile":
+    let dirPath = joinPath(getTempDir(), "nim_rar_discovery")
+    removeDir(dirPath)
+    createDir(dirPath)
+    let outd = joinPath(getTempDir(), "nim_rar_discovery_out")
+    removeDir(outd)
+    try:
+      let parts = fxVolPaths("multivol", 3)
+      var firstDest = ""
+      for i, p in parts:
+        let dest = joinPath(dirPath, "set.part" & $(i + 1) & ".rar")
+        if i == 0:
+          firstDest = dest
+        writeFile(dest, readFile(p))
+      var ctx: ArchiveContext
+      extractFile(firstDest, outd, ctx)
+      check crcOf(readFile(joinPath(outd, "random_4k.bin"))) == "B9C54415"
+      var seen: seq[string] = @[]
+      extractFile(firstDest, proc(c: ArchiveContext; info: FileInfo) =
+        seen.add(info.nameInArchive), ctx)
+      check seen == @["random_4k.bin"]
+      let vols = collectRarVolumes(firstDest)
+      check vols.len == 3
+      check collectRarVolumes(fxPath("stored.rar")).len == 1
+    finally:
+      removeDir(dirPath)
+      removeDir(outd)
+
+suite "rar5 htime and legacy signatures":
+  test "sub-second mtime round trips through HTIME":
+    var ctx: ArchiveContext
+    let mt = fromUnix(1_700_000_000) + initDuration(nanoseconds = 123_456_789)
+    let files = filesFromEntries(ctx, FromFSOptions(), [
+      FsEntry(path: "a.txt", meta: FileMeta(name: "a.txt", size: 5,
+        isRegular: true, modTime: mt), data: "hello"),
+    ], ".", "")
+    let dst = newOutput()
+    archiveRar(Rar(), ctx, dst, files)
+    var seen: Time
+    extractRar(Rar(), ctx, toInput(dst)) do (
+        c: ArchiveContext; info: FileInfo):
+      seen = info.modTime
+    check toUnix(seen) == 1_700_000_000
+    check (seen - fromUnix(1_700_000_000)).inNanoseconds == 123_456_789
+  test "legacy signatures refused explicitly":
+    for blob in [rar15Magic & "garbage-garbage-garbage",
+        rar13Magic & "garbage-garbage-garbage"]:
+      var ctx: ArchiveContext
+      var msg = ""
+      try:
+        extractRar(Rar(), ctx, openInputString(blob)) do (
+            c: ArchiveContext; info: FileInfo):
+          discard
+      except CatchableError as e:
+        msg = e.msg
+      check "not supported" in msg
+    let mr = matchRar("old.rar", openInputString(
+      rar15Magic & "garbage-garbage-garbage"))
+    check mr.byStream

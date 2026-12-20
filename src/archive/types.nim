@@ -27,6 +27,7 @@ type
     modTime*: Time
     isDir*: bool
     isSymlink*: bool
+    isHardlink*: bool ## hard link to `linkTarget` (archive path)
     isRegular*: bool
 
   FileInfo* = object
@@ -113,6 +114,12 @@ type
       ## Fires synchronously in the caller's thread as each entry starts;
       ## capturing locals is safe since it never escapes. Abort by
       ## setting `cancelled` from inside.
+    password*: string
+      ## Per-call password for password-protected archives: RAR per-file
+      ## and header encryption, 7zAES content/header encryption. Empty
+      ## (default) means no encryption on write and "password required"
+      ## on read of protected entries. Flows by value with the context
+      ## like every other per-call setting; never stored globally.
     maxRarDictBytes*: int = 64 * 1024 * 1024
       ## Cap on a RAR5/7.0 declared dictionary before any window is
       ## allocated. Archives above this fail with ArchiveError instead
@@ -175,6 +182,7 @@ proc matched*(mr: MatchResult): bool {.inline.} =
 
 proc isDir*(f: FileInfo): bool {.inline.} = f.meta.isDir
 proc isSymlink*(f: FileInfo): bool {.inline.} = f.meta.isSymlink
+proc isHardlink*(f: FileInfo): bool {.inline.} = f.meta.isHardlink
 proc isRegular*(f: FileInfo): bool {.inline.} = f.meta.isRegular
 proc size*(f: FileInfo): int64 {.inline.} = f.meta.size
 proc name*(f: FileInfo): string {.inline.} = f.meta.name

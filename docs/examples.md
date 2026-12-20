@@ -84,3 +84,10 @@ for path, e in walkFs("../tests/testdata/self-tar.tar"):
 ```
 
 Covers `fileSystem` auto-detect, `readDirFs` for dirs, sorted `walkArchive`, recursive `walkFs`, and the path one-liner form.
+
+## rar.nim
+
+RAR 5.0/7.0 end to end: stored write, `Rar(meth: 3)` compressed write, list and extract
+back, then one encrypted + filtered + Unpack70 archive read with `Rar(password: ...)`,
+plus multivolume write/read via `archiveRarVolumes` / `extractRarVolumes`. Dictionary
+caps are per-call (`maxRarDictBytes` on the context). See `formats-rar.md`.

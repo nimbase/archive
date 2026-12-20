@@ -17,12 +17,12 @@ This directory documents the `nimbase/archive` Nim package: a unified library fo
 - `files.md` - building file lists in `src/archive/files.nim`: `filesFromDisk`, `filesFromEntries`.
 - `vfs.md` - virtual filesystem in `src/archive/vfs.nim`: `fileSystem`, `walkFs`, `openArchive`, DeepFS helpers.
 - `formats-tar-zip.md` - `src/archive/formats/tar.nim`, `src/archive/formats/zip.nim`, `src/archive/zipfile.nim`.
+- `formats-rar.md` - `src/archive/formats/rar.nim`, `rarcodec.nim`, `rarenc.nim`, `rarcrypt.nim`, `blake2sp.nim`.
 - `formats-compression.md` - `src/archive/formats/gz.nim`, `zlib.nim`, `lz4.nim`, `bz2.nim`, `brotli.nim` and backends `gzipf`, `zlibf`, `lz4f`, `bz2f`, `flate`.
 - `crypt.md` - encrypted blobs and archives in `src/archive/crypt.nim`.
 - `internals.md` - `crc32.nim`, threading, buffering, checksum policy.
-- `examples.md` - walkthrough of `examples/*.nim` (RAR example excluded).
+- `examples.md` - walkthrough of `examples/*.nim`.
 - `limitations-roadmap.md` - what is missing or partial.
-- `rar-stub.md` - placeholder. RAR implementation is owned by another agent and intentionally not documented here.
 
 ## Conventions used in these docs
 
@@ -34,4 +34,5 @@ This directory documents the `nimbase/archive` Nim package: a unified library fo
 
 ## RAR scope
 
-Ignore `src/archive/formats/rar.nim`, `rarcodec.nim`, `rarenc.nim`, `rarcrypt.nim`, `tests/test_rar.nim`, `examples/rar.nim` in this pass. Where RAR appears in shared enums (`afRar`, `mtRar`), it is noted but not detailed.
+RAR 5.0/7.0 is fully documented in `formats-rar.md`. RAR 1.3 and 1.5-4.0 containers are
+recognised and refused explicitly (see `checkRarSignature` in `rar.nim`).

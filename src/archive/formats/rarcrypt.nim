@@ -4,8 +4,9 @@
 ## ENCRYPTION_WRITE_SIDE §5): PBKDF2-HMAC-SHA256 chain with three taps
 ## (Key after Count iterations, HashKey 16 later, PswCheck material 16
 ## after that), AES-256-CBC with zero padding, PswCheck folding, and
-## HashMAC CRC conversion. No BLAKE2sp dependency: writers emit CRC32
-## only, which is the authoritative check when no hash record is present.
+## HashMAC CRC conversion and BLAKE2sp HashMAC. Writers emit CRC32
+## only; readers verify BLAKE2sp records (see blake2sp.nim) when present,
+## where the hash supersedes the CRC field.
 ##
 ## No globals; all state is per-call. Passwords flow per call (truncated
 ## to 127 Unicode scalars per the cross-version ceiling) and derived
@@ -144,6 +145,12 @@ proc rarHashMacCrc*(hashKey: array[32, byte]; crc: uint32): uint32 =
     outLe[i and 3] = outLe[i and 3] xor digest[i]
   result = outLe[0].uint32 or (outLe[1].uint32 shl 8) or
     (outLe[2].uint32 shl 16) or (outLe[3].uint32 shl 24)
+
+proc rarHashMac*(hashKey: array[32, byte];
+    hash: array[32, byte]): array[32, byte] =
+  ## HashMAC of a BLAKE2sp digest: HMAC-SHA256(HashKey, digest) verbatim
+  ## (the hash counterpart of rarHashMacCrc's folded CRC MAC).
+  result = ncHash.sha256Hmac(hashKey, hash)
 
 proc rarAesEncrypt*(key: array[32, byte]; iv: array[16, byte];
     plaintext: openArray[byte]): seq[byte] =

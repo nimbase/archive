@@ -173,7 +173,9 @@ for path, e in walkFs("out.tar.gz"):
   opt-in E8E9/DELTA/ARM filters; solid-group write; AES-256-CBC per-file +
   header encryption via PBKDF2-HMAC-SHA256; multivolume read/write incl.
   solid and header-encrypted sets; archive comments (CMT); Unpack70
-  80-symbol distance path; recovery records skipped)
+  80-symbol distance path; BLAKE2sp integrity (authoritative over CRC32);
+  hardlink/filecopy resolution; HTIME sub-second mtimes; recovery records
+  skipped; RAR 1.3/1.5-4.0 refused explicitly)
 - [x] 7z read + write (container + STORE/LZMA/LZMA2 + Delta/BCJ-x86 +
   7zAES read; STORE + LZMA2-solid fast-level write incl. AES-encrypted
   solid, header-encrypted (`-mhe`) write, Delta auto-filter

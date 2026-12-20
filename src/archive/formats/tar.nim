@@ -257,7 +257,7 @@ proc headerForFile(t: Tar; f: FileInfo): TarHeader =
   elif f.meta.isSymlink:
     result.typeflag = '2'
     result.linkname = f.linkTarget
-  elif f.linkTarget != "" and f.meta.isRegular:
+  elif f.meta.isHardlink or (f.linkTarget != "" and f.meta.isRegular):
     result.typeflag = '1'
     result.linkname = f.linkTarget
   else:
@@ -409,7 +409,8 @@ proc extractTar*(t: Tar; ctx: ArchiveContext; inp: Input;
     var meta = FileMeta(name: baseNameV(effName.strip(chars = {'/'})),
         size: n.int64, mode: hdr.mode, modTime: hdr.modTime,
         isDir: hdr.typeflag == '5',
-        isSymlink: hdr.typeflag == '2', isRegular: hdr.typeflag == '0')
+        isSymlink: hdr.typeflag == '2', isHardlink: hdr.typeflag == '1',
+        isRegular: hdr.typeflag == '0')
     let info = FileInfo(meta: meta, nameInArchive: effName,
         linkTarget: effLink, open: viewOpener(data, inp))
     ctx.reportProgress(info.nameInArchive, entryIdx, -1, info.size)
@@ -472,7 +473,8 @@ proc insertTar*(t: Tar; ctx: ArchiveContext; inp: Input; dst: Output;
     var meta = FileMeta(name: baseNameV(hdr.name.strip(chars = {'/'})),
         size: n.int64, mode: hdr.mode, modTime: hdr.modTime,
         isDir: hdr.typeflag == '5',
-        isSymlink: hdr.typeflag == '2', isRegular: hdr.typeflag == '0')
+        isSymlink: hdr.typeflag == '2', isHardlink: hdr.typeflag == '1',
+        isRegular: hdr.typeflag == '0')
     let info = FileInfo(meta: meta, nameInArchive: hdr.name,
         linkTarget: hdr.linkname, open: viewOpener(data, inp))
     writeFileToArchive(t, dst, info)

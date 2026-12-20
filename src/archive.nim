@@ -9,7 +9,7 @@
 
 import std/[options, strutils]
 from std/os import createDir, joinPath, parentDir, isAbsolute, createSymlink,
-  DirSep, removeFile
+  DirSep, removeFile, createHardlink
 import buffalo
 import nimcypher/utils as ncUtils
 import ./archive/types
@@ -241,6 +241,19 @@ proc extractFile*(path: string; handle: FileHandler;
     raise newException(ArchiveError,
       "encrypted archive, use decryptExtract/decryptFile: " & path)
   let res = identifyPath(path)
+  if res.archival == some(afRar) and res.compression.isNone:
+    # Multivolume sets: discover sibling volumes from the first path.
+    let vols = collectRarVolumes(path)
+    if vols.len > 1:
+      var inps: seq[Input] = @[]
+      try:
+        for v in vols:
+          inps.add(openInputFile(v))
+        extractRarVolumes(Rar(password: ctx.password), ctx, inps, handle)
+      finally:
+        for i in 0 ..< inps.len:
+          close(inps[i])
+      return
   let inp = openInputFile(path)
   try:
     extractIdentified(res, ctx, inp, handle)
@@ -373,11 +386,40 @@ proc extractZipToDirStreaming(path, outPath: string; ctx: ArchiveContext) =
   finally:
     close(inp)
 
+proc extractRarVolumesToDir(vols: seq[string]; outPath: string;
+    ctx: ArchiveContext) =
+  ## Multivolume RAR to-dir extraction via the handler walk (no streaming
+  ## volumes path exists): reassembled lazily per member, hardlinks and
+  ## file copies materialize from already-extracted targets.
+  var inps: seq[Input] = @[]
+  try:
+    for v in vols:
+      inps.add(openInputFile(v))
+    extractRarVolumes(Rar(password: ctx.password), ctx, inps,
+      proc(c: ArchiveContext; info: FileInfo) =
+        if info.nameInArchive == "" or info.nameInArchive == ".":
+          return
+        let dest = safeDestPath(outPath, info.nameInArchive)
+        if info.isDir():
+          createDir(dest)
+        elif info.isSymlink():
+          createDir(parentDir(dest))
+          createSymlink(info.linkTarget, dest)
+        elif info.isHardlink():
+          createDir(parentDir(dest))
+          createHardlink(safeDestPath(outPath, info.linkTarget), dest)
+        elif info.isRegular():
+          createDir(parentDir(dest))
+          copyStreamToFile(info.open(), dest))
+  finally:
+    for i in 0 ..< inps.len:
+      close(inps[i])
+
 proc extractFile*(path, outPath: string; ctx: ArchiveContext) =
   ## Extracts an entire archive to a directory tree on disk, creating it
   ## (including parents) as needed. Regular files and directories are
-  ## written; symlinks are recreated; other entry kinds (hardlinks,
-  ## devices) are skipped. Entry names are validated with safeDestPath,
+  ## written; symlinks and hardlinks are recreated; other entry kinds
+  ## (devices) are skipped. Entry names are validated with safeDestPath,
   ## so a malicious archive cannot write outside `outPath`.
   ## Plain zip uses a bounded streaming fast path (no full-entry
   ## buffering); plain rar uses its own bounded streaming fast path
@@ -398,6 +440,9 @@ proc extractFile*(path, outPath: string; ctx: ArchiveContext) =
         elif info.isSymlink():
           createDir(parentDir(dest))
           createSymlink(info.linkTarget, dest)
+        elif info.isHardlink():
+          createDir(parentDir(dest))
+          createHardlink(safeDestPath(outPath, info.linkTarget), dest)
         elif info.isRegular():
           createDir(parentDir(dest))
           copyStreamToFile(info.open(), dest)
@@ -407,7 +452,11 @@ proc extractFile*(path, outPath: string; ctx: ArchiveContext) =
     extractZipToDirStreaming(path, outPath, ctx)
     return
   if res.archival == some(afRar) and res.compression.isNone:
-    extractRarToDirStreaming(Rar(), path, outPath, ctx)
+    let vols = collectRarVolumes(path)
+    if vols.len > 1:
+      extractRarVolumesToDir(vols, outPath, ctx)
+      return
+    extractRarToDirStreaming(Rar(password: ctx.password), path, outPath, ctx)
     return
   extractFile(path, proc(c: ArchiveContext; info: FileInfo) =
     if info.nameInArchive == "" or info.nameInArchive == ".":
@@ -418,10 +467,13 @@ proc extractFile*(path, outPath: string; ctx: ArchiveContext) =
     elif info.isSymlink():
       createDir(parentDir(dest))
       createSymlink(info.linkTarget, dest)
+    elif info.isHardlink():
+      createDir(parentDir(dest))
+      createHardlink(safeDestPath(outPath, info.linkTarget), dest)
     elif info.isRegular():
       createDir(parentDir(dest))
       copyStreamToFile(info.open(), dest)
-    # else: skip hardlinks, fifos, and other special entries
+    # else: skip fifos and other special entries
   , ctx)
 
 proc extractFile*(path, outPath: string) =

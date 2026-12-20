@@ -20,13 +20,14 @@ import std/[strutils, times, tables]
 import buffalo
 import nimcypher/aes as ncAes
 from std/os import splitFile, createDir, parentDir, joinPath, createSymlink,
-  removeFile, DirSep, isAbsolute
+  removeFile, DirSep, isAbsolute, getFileSize, fileExists, createHardlink
 import ../io
 import ../types
 import ../crc32
 import ./rarcodec
 import ./rarenc
 import ./rarcrypt
+import ./blake2sp
 
 type Rar* = object
   ## RAR5/7.0 archive. `method` selects the file codec: 0 = STORE
@@ -82,6 +83,11 @@ proc mediaType*(r: Rar): MediaType = mtRar
 
 const
   rar5Magic* = "\x52\x61\x72\x21\x1A\x07\x01\x00"
+  rar15Magic* = "\x52\x61\x72\x21\x1A\x07\x00"
+    ## RAR 1.5–4.0 signature (7 bytes). Recognised and refused explicitly:
+    ## those containers (incl. the PPMd/VM codecs) are not implemented.
+  rar13Magic* = "RE\x7E\x5E"
+    ## RAR 1.3 signature. Same explicit refusal.
   rarMaxHeaderSize* = 2 * 1024 * 1024
   rarMaxHeaderCount* = 1_000_000
   rarMaxNameLen* = 4 * 1024 * 1024
@@ -135,12 +141,38 @@ proc putU32le*(dst: Output; v: uint32) =
 
 # ---------- matching ----------
 
+proc spanStartsWith(sp: Span; prefix: string): bool =
+  if sp.len < prefix.len:
+    return false
+  let bytes = cast[ptr UncheckedArray[byte]](sp.p)
+  for i in 0 ..< prefix.len:
+    if bytes[i] != prefix[i].byte:
+      return false
+  result = true
+
+proc checkRarSignature(sig: Span) =
+  ## Validate a leading signature span. Legacy RAR 1.3 / 1.5–4.0 files get
+  ## an explicit unsupported-format error instead of "bad signature".
+  if spanEqual(sig, rar5Magic):
+    return
+  if spanStartsWith(sig, rar15Magic):
+    raise newException(RarError,
+      "rar: RAR 1.5-4.0 archives are not supported (RAR 5.0/7.0 only)")
+  if spanStartsWith(sig, rar13Magic):
+    raise newException(RarError,
+      "rar: RAR 1.3 archives are not supported (RAR 5.0/7.0 only)")
+  raise newException(RarError, "rar: bad signature")
+
 proc matchRar*(filename: string; inp: Input): MatchResult =
   if splitFile(filename.toLowerAscii()).ext == $afRar:
     result.byName = true
   if inp != nil:
     let s = peek(inp, 8)
     if s.len == 8 and spanEqual(s, rar5Magic):
+      result.byStream = true
+    elif spanStartsWith(s, rar15Magic) or spanStartsWith(s, rar13Magic):
+      # Legacy container: identify as RAR so extraction fails with the
+      # explicit unsupported-format error from checkRarSignature.
       result.byStream = true
 
 # ---------- CompInfo helpers ----------
@@ -432,6 +464,27 @@ proc buildRedirExtra(target: string; redirType = 1): string =
 proc unixTime(m: Time): uint32 =
   uint32(toUnix(m))
 
+proc htimeExtra(m: Time): string =
+  ## HTIME extra record (type 0x03, unix + modified + nanosecond fraction)
+  ## when `m` carries sub-second precision, else "". The plain header
+  ## mtime field remains second-granular either way.
+  let nanos = (m - fromUnix(toUnix(m))).inNanoseconds
+  if nanos == 0:
+    return ""
+  let sec = toUnix(m)
+  if sec < 0 or sec > 0xFFFFFFFF'i64:
+    return ""
+  var payload = newOutput()
+  putVint(payload, 0x13'u64) # unix | modified present | fractions
+  putU32le(payload, sec.uint32)
+  putU32le(payload, nanos.uint32)
+  let p = take(payload)
+  var rec = newOutput()
+  putVint(rec, (p.len + 1).uint64) # size counts from Type onwards
+  putVint(rec, 3'u64)
+  writeStr(rec, p)
+  take(rec)
+
 const rarSolidBatchCap* = 32 * 1024 * 1024
   ## Writer cap: raw bytes buffered per solid group. Bounds the pending
   ## batch (raw + transformed + packed transiently). Splitting only costs
@@ -504,6 +557,7 @@ proc archiveRar*(r: Rar; ctx: ArchiveContext; dst: Output;
       let check12 = rarCheckStored(keys.checkRaw)
       cryptExtra = buildCryptExtra(cryptSalt, cryptIv, lg2, check12, true)
       storedCrc = rarHashMacCrc(cryptHashKey, rawCrc)
+    let htime = htimeExtra(modTime)
     let tsf = newOutput()
     putVint(tsf, 0x0002'u64 or 0x0004'u64)
     putVint(tsf, contentLen.uint64)
@@ -515,16 +569,16 @@ proc archiveRar*(r: Rar; ctx: ArchiveContext; dst: Output;
     putVint(tsf, arcName.len.uint64)
     writeStr(tsf, arcName)
     if contentLen == 0:
-      emitHdr(2, 0x0002'u64, take(tsf), "", [], true, 0)
+      emitHdr(2, 0x0002'u64, take(tsf), htime, [], true, 0)
     elif not encrypting:
-      emitHdr(2, 0x0002'u64, take(tsf), "", body.toOpenArrayByte(0,
+      emitHdr(2, 0x0002'u64, take(tsf), htime, body.toOpenArrayByte(0,
         body.len - 1), true, body.len.uint64)
     else:
       var ptBytes = newSeq[byte](body.len)
       if body.len > 0:
         copyMem(addr ptBytes[0], unsafeAddr body[0], body.len)
       let ct = rarAesEncrypt(cryptKey, cryptIv, ptBytes)
-      emitHdr(2, 0x0002'u64, take(tsf), cryptExtra,
+      emitHdr(2, 0x0002'u64, take(tsf), cryptExtra & htime,
         ct, true, ct.len.uint64)
   # Singleton (non-solid) encode+emit for one compressible file.
   proc emitSingleton(raw: string; rawCrc: uint32; arcName: string;
@@ -622,17 +676,35 @@ proc archiveRar*(r: Rar; ctx: ArchiveContext; dst: Output;
       putVint(tsd, 1'u64) # host OS Unix
       putVint(tsd, arcName.len.uint64)
       writeStr(tsd, arcName)
-      emitHdr(2, 0, take(tsd), "", newSeq[byte](0), false, 0)
+      emitHdr(2, 0, take(tsd), htimeExtra(f.meta.modTime),
+        newSeq[byte](0), false, 0)
     elif f.meta.isSymlink:
       flushSolid()
       let target = f.linkTarget
-      let extra = buildRedirExtra(target)
+      let extra = buildRedirExtra(target) & htimeExtra(f.meta.modTime)
       let tsf = newOutput()
       putVint(tsf, 0x0002'u64 or 0x0004'u64) # mtime + crc
       putVint(tsf, target.len.uint64) # unpacked = target len
       putVint(tsf, 0x81A4'u64)
       putU32le(tsf, unixTime(f.meta.modTime))
       putU32le(tsf, 0'u32) # zero CRC per spec table
+      putVint(tsf, 0'u64)
+      putVint(tsf, 1'u64)
+      putVint(tsf, arcName.len.uint64)
+      writeStr(tsf, arcName)
+      emitHdr(2, 0x0001'u64 or 0x0002'u64, take(tsf), extra,
+        newSeq[byte](0), true, 0)
+    elif f.meta.isHardlink:
+      flushSolid()
+      let target = f.linkTarget
+      let extra = buildRedirExtra(target, 4) & htimeExtra(f.meta.modTime)
+      let mode = if f.meta.mode != 0: f.meta.mode else: 0x81A4
+      let tsf = newOutput()
+      putVint(tsf, 0x0002'u64 or 0x0004'u64) # mtime + crc (zero per spec)
+      putVint(tsf, f.size.uint64) # unpacked = target size
+      putVint(tsf, mode.uint64)
+      putU32le(tsf, unixTime(f.meta.modTime))
+      putU32le(tsf, 0'u32)
       putVint(tsf, 0'u64)
       putVint(tsf, 1'u64)
       putVint(tsf, arcName.len.uint64)
@@ -704,7 +776,7 @@ proc archiveRar*(r: Rar; ctx: ArchiveContext; dst: Output;
 type RarVolFile = object
   ## Prepared logical file for multivolume packing.
   arcName: string
-  isDir, isSymlink: bool
+  isDir, isSymlink, isHardlink: bool
   linkTarget: string
   mode: int
   modTime: Time
@@ -825,6 +897,12 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
         linkTarget: f.linkTarget,
         mode: 0x81A4, modTime: f.meta.modTime,
         unpacked: f.linkTarget.len))
+    elif f.meta.isHardlink:
+      vflushSolid()
+      vols.add(RarVolFile(arcName: arcName, isHardlink: true,
+        linkTarget: f.linkTarget,
+        mode: if f.meta.mode != 0: f.meta.mode else: 0x81A4,
+        modTime: f.meta.modTime, unpacked: f.size))
     else:
       var fr: Input
       {.gcsafe.}:
@@ -980,13 +1058,33 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
       putVint(tsd, 1'u64)
       putVint(tsd, vf.arcName.len.uint64)
       writeStr(tsd, vf.arcName)
-      let hdr = buildHeaderBytes(2, 0, take(tsd), "", false, 0)
+      let hdr = buildHeaderBytes(2, 0, take(tsd), htimeExtra(vf.modTime),
+        false, 0)
+      if int64(outputBytes(cur).len + hdrDiskLen(hdr.len) + endarcDisk) > volumeSize:
+        endVolume(true)
+        startVolume()
+      writeVolHdr(hdr)
+    elif vf.isHardlink:
+      let extra = buildRedirExtra(vf.linkTarget, 4) &
+        htimeExtra(vf.modTime)
+      let tsf = newOutput()
+      putVint(tsf, 0x0002'u64 or 0x0004'u64)
+      putVint(tsf, vf.unpacked.uint64)
+      putVint(tsf, vf.mode.uint64)
+      putU32le(tsf, unixTime(vf.modTime))
+      putU32le(tsf, 0'u32)
+      putVint(tsf, 0'u64)
+      putVint(tsf, 1'u64)
+      putVint(tsf, vf.arcName.len.uint64)
+      writeStr(tsf, vf.arcName)
+      let hdr = buildHeaderBytes(2, 0x0001'u64 or 0x0002'u64, take(tsf),
+        extra, true, 0)
       if int64(outputBytes(cur).len + hdrDiskLen(hdr.len) + endarcDisk) > volumeSize:
         endVolume(true)
         startVolume()
       writeVolHdr(hdr)
     elif vf.isSymlink:
-      let extra = buildRedirExtra(vf.linkTarget)
+      let extra = buildRedirExtra(vf.linkTarget) & htimeExtra(vf.modTime)
       let tsf = newOutput()
       putVint(tsf, 0x0002'u64 or 0x0004'u64)
       putVint(tsf, vf.unpacked.uint64)
@@ -1013,7 +1111,7 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
         putVint(tsf, vf.mode.uint64)
         putU32le(tsf, unixTime(vf.modTime))
         var stored: uint32 = 0
-        var extra = ""
+        var extra = htimeExtra(vf.modTime)
         if vf.isEncrypted:
           # Empty files never encrypt (no data area).
           discard
@@ -1087,7 +1185,7 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
           # Peek whether file will need split at all: if total fits in
           # current volume (with header), no split.
           # Compute header len for full remaining (as if last).
-          var testExtra = ""
+          var testExtra = htimeExtra(vf.modTime)
           var testStored: uint32
           if vf.isEncrypted:
             # Final-fragment values (HashMAC on) for size estimate (extra
@@ -1098,7 +1196,7 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
             var chkSeq = newSeq[byte](12)
             for i in 0 ..< 12: chkSeq[i] = chkArr[i]
             testExtra = buildCryptExtra(vf.cryptSalt, vf.cryptIv,
-              vf.cryptLg2, chkSeq, true)
+              vf.cryptLg2, chkSeq, true) & htimeExtra(vf.modTime)
             testStored = rarHashMacCrc(vf.cryptHashKey, vf.rawCrc)
           else:
             testStored = vf.rawCrc
@@ -1127,7 +1225,7 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
               var chkSeq2 = newSeq[byte](12)
               for i in 0 ..< 12: chkSeq2[i] = vf.cryptCheck12[i]
               extraNoMac = buildCryptExtra(vf.cryptSalt, vf.cryptIv,
-                vf.cryptLg2, chkSeq2, false)
+                vf.cryptLg2, chkSeq2, false) & htimeExtra(vf.modTime)
               # Packed-part CRC computed below after fragLen known.
             # Iteratively find fragLen that fits (header len depends on
             # fragLen vint len, 1-3 bytes difference – converge in 2 tries).
@@ -1139,7 +1237,7 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
               continue # retry this fragment at top of new volume
             # Clamp and compute exact header len.
             for _ in 0 ..< 3:
-              var eExtra = ""
+              var eExtra = htimeExtra(vf.modTime)
               var sCrc: uint32 = 0
               if vf.isEncrypted:
                 if remainingTotal - fragLen == 0:
@@ -1147,13 +1245,13 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
                   var chkL = newSeq[byte](12)
                   for i in 0 ..< 12: chkL[i] = vf.cryptCheck12[i]
                   eExtra = buildCryptExtra(vf.cryptSalt, vf.cryptIv,
-                    vf.cryptLg2, chkL, true)
+                    vf.cryptLg2, chkL, true) & htimeExtra(vf.modTime)
                   sCrc = rarHashMacCrc(vf.cryptHashKey, vf.rawCrc)
                 else:
                   var chkN = newSeq[byte](12)
                   for i in 0 ..< 12: chkN[i] = vf.cryptCheck12[i]
                   eExtra = buildCryptExtra(vf.cryptSalt, vf.cryptIv,
-                    vf.cryptLg2, chkN, false)
+                    vf.cryptLg2, chkN, false) & htimeExtra(vf.modTime)
                   # Packed-part CRC of this fragment's ciphertext bytes.
                   var c = 0xFFFFFFFF'u32
                   if fragLen > 0:
@@ -1196,14 +1294,14 @@ proc archiveRarVolumes*(r: Rar; ctx: ArchiveContext; files: seq[FileInfo];
           # split-bits in hflags, same vint len, so size unchanged).
           if fragHdr == "":
             # Fallback (should not happen): build with correct flags.
-            var eE = ""
+            var eE = htimeExtra(vf.modTime)
             var sC: uint32
             if vf.isEncrypted:
               var chkF = newSeq[byte](12)
               for i in 0 ..< 12: chkF[i] = vf.cryptCheck12[i]
               let useMac = isLast
               eE = buildCryptExtra(vf.cryptSalt, vf.cryptIv, vf.cryptLg2,
-                chkF, useMac)
+                chkF, useMac) & htimeExtra(vf.modTime)
               if isLast:
                 sC = rarHashMacCrc(vf.cryptHashKey, vf.rawCrc)
               else:
@@ -1237,6 +1335,9 @@ type RarEntry* = object
   name*: string
   isDir*: bool
   isSymlink*: bool
+  isHardlink*: bool ## redirection type 4 (hard link to `linkTarget`)
+  isFileCopy*: bool ## redirection type 5 (copy of archive member `linkTarget`)
+  redirType*: uint64 ## raw redirection kind (1..5); 0 = none
   linkTarget*: string
   size*: int64
   modTime*: Time
@@ -1247,9 +1348,15 @@ type RarEntry* = object
   dataCrc*: uint32
   hasCrc*: bool
   hasBlake*: bool
-    ## File Hash extra record (BLAKE2sp) present. v1 decodes without
-    ## hash verification for BLAKE2sp-only entries (no BLAKE2sp in the
-    ## dependency set); CRC32-carrying entries are always verified.
+    ## A type-0 (BLAKE2sp) File Hash extra record was present. See
+    ## `hashData` for the stored bytes.
+  hashType*: uint64
+    ## File Hash extra record type (0 = BLAKE2sp); meaningful only when
+    ## `hashData` is non-empty.
+  hashData*: seq[byte]
+    ## Hash bytes exactly as carried by the record (32 for a well-formed
+    ## BLAKE2sp record; other lengths are preserved so verification can
+    ## refuse them rather than silently fall back to CRC32).
   encrypted*: bool
   cryptVer*: int
   cryptFlags*: uint64
@@ -1259,6 +1366,25 @@ type RarEntry* = object
   cryptCheck*: array[12, byte]
   hasCryptCheck*: bool
   useHashMac*: bool
+
+type RarLinkRegistry* = ref object
+  ## Already-delivered regular files by archive name, for resolving
+  ## hardlink/filecopy entries to their target's opener. Targets must
+  ## precede their links (the WinRAR layout); a forward reference fails
+  ## on open with a clear error, like unknown methods.
+  openers: Table[string, proc(): Input {.closure.}]
+
+proc linkForwardOpener(reg: RarLinkRegistry;
+    target: string): proc(): Input {.closure.} =
+  ## Opener forwarding to the target member's opener (chains through
+  ## links to links). Raises on open when the target was not delivered.
+  let reg2 = reg
+  let tgt = target
+  result = proc(): Input =
+    if not reg2.openers.hasKey(tgt):
+      raise newException(RarError,
+        "rar: link target not in archive: " & tgt)
+    result = reg2.openers[tgt]()
 
 # ---------- compressed entries: solid-group decode cache ----------
 
@@ -1273,6 +1399,8 @@ type RarMember = object
   hasCrc*: bool
   dataCrc*: uint32
   hasBlake*: bool
+  hashType*: uint64
+  hashData*: seq[byte]
   dictSize*: uint64
   algo70*: bool ## true = Unpack70 distance alphabet
   meth*: int
@@ -1346,33 +1474,97 @@ proc checkRarMethod*(compInfo: uint64; unpacked: uint64;
       unpacked > uint64(ctx.maxRarUnpackedBytes):
     raise newException(RarCodecError, "rar: unpacked size exceeds cap")
 
-proc verifyRarDecoded*(dec: string; unpacked: uint64; known, hasCrc: bool;
-    dataCrc: uint32; hasBlake: bool) =
+proc hashBlake2spString(data: string): array[32, byte] =
+  if data.len == 0:
+    return hashBlake2sp(newSeq[byte](0))
+  result = hashBlake2sp(data.toOpenArrayByte(0, data.len - 1))
+
+proc spanBlake2sp(sp: Span): array[32, byte] =
+  if sp.len == 0:
+    return hashBlake2sp(newSeq[byte](0))
+  result = hashBlake2sp(toOpenArray(
+    cast[ptr UncheckedArray[byte]](sp.p), 0, sp.len - 1))
+
+proc hashRecordMatches(actual: array[32, byte]; hashData: openArray[byte];
+    useHashMac: bool; hashKey: array[32, byte]): bool =
+  ## Compare a computed digest with a stored type-0 record. Raises on a
+  ## record that is not exactly 32 bytes; returns false on mismatch.
+  if hashData.len != 32:
+    raise newException(RarCodecError,
+      "rar: BLAKE2sp hash record has invalid length")
+  let expect =
+    if useHashMac: rarHashMac(hashKey, actual) else: actual
+  var diff: byte = 0
+  for i in 0 ..< 32:
+    diff = diff or (expect[i] xor hashData[i])
+  result = diff == 0
+
+proc verifyRarIntegrity*(dec: string; unpacked: uint64; known, hasCrc: bool;
+    dataCrc: uint32; hashType: uint64; hashData: openArray[byte];
+    useHashMac: bool; hashKey: array[32, byte]) =
+  ## Combined size + integrity check for a decoded member.
+  ##
+  ## A type-0 (BLAKE2sp) hash record of exactly 32 bytes is authoritative:
+  ## the CRC32 field is not evaluated (matching RAR/UnRAR — a wrong CRC32
+  ## beside a valid BLAKE2sp extracts clean). A type-0 record of any other
+  ## length is an error; unknown hash types are ignored and fall back to
+  ## CRC32. With `useHashMac` the stored hash is HMAC-SHA256(HashKey,
+  ## digest) and the stored CRC is its folded counterpart.
   if known and dec.len.uint64 != unpacked:
     raise newException(RarCodecError, "rar: size mismatch")
+  if hashData.len > 0 and hashType == 0:
+    if not hashRecordMatches(hashBlake2spString(dec), hashData,
+        useHashMac, hashKey):
+      raise newException(RarCodecError, "rar: data hash mismatch")
+    return
   if hasCrc and dec.len > 0:
-    let got = crc32Update(0xFFFFFFFF'u32, unsafeAddr dec[0], dec.len) xor
+    let raw = crc32Update(0xFFFFFFFF'u32, unsafeAddr dec[0], dec.len) xor
       0xFFFFFFFF'u32
-    if got != dataCrc:
+    let expect =
+      if useHashMac: rarHashMacCrc(hashKey, raw)
+      else: raw
+    if expect != dataCrc:
+      # Wrong password also lands here when PswCheck was all-zero
+      # (no explicit check); report as checksum to avoid oracle.
       raise newException(RarCodecError, "rar: data crc mismatch")
+
+proc verifyRarSpan(sp: Span; unpacked: uint64; known, hasCrc: bool;
+    dataCrc: uint32; hashType: uint64; hashData: openArray[byte]) =
+  ## Zero-copy STORE counterpart of verifyRarIntegrity (no HashMAC —
+  ## encrypted STORE verifies its trimmed plaintext through the string
+  ## path). Raises RarError like the STORE openers it serves.
+  if known and sp.len.uint64 != unpacked:
+    raise newException(RarError, "rar: size mismatch")
+  if hashData.len > 0 and hashType == 0:
+    if hashData.len != 32:
+      raise newException(RarCodecError,
+        "rar: BLAKE2sp hash record has invalid length")
+    var actual = spanBlake2sp(sp)
+    var diff: byte = 0
+    for i in 0 ..< 32:
+      diff = diff or (actual[i] xor hashData[i])
+    if diff != 0:
+      raise newException(RarError, "rar: data hash mismatch")
+    return
+  if hasCrc and sp.len > 0:
+    let got = crc32Update(0xFFFFFFFF'u32, sp.p, sp.len) xor 0xFFFFFFFF'u32
+    if got != dataCrc:
+      raise newException(RarError, "rar: data crc mismatch")
+
+proc verifyRarDecoded*(dec: string; unpacked: uint64; known, hasCrc: bool;
+    dataCrc: uint32; hasBlake: bool) =
+  ## CRC-only verification (kept for API compatibility; new call sites use
+  ## verifyRarIntegrity so BLAKE2sp precedence applies).
+  discard hasBlake
+  verifyRarIntegrity(dec, unpacked, known, hasCrc, dataCrc, 0,
+    newSeq[byte](0), false, default(array[32, byte]))
 
 proc verifyRarDecodedCrypt*(dec: string; unpacked: uint64; known, hasCrc: bool;
     storedCrc: uint32; hasBlake: bool; useHashMac: bool;
     hashKey: array[32, byte]) =
-  if known and dec.len.uint64 != unpacked:
-    raise newException(RarCodecError, "rar: size mismatch")
-  if hasCrc and dec.len > 0:
-    let raw =
-      if dec.len == 0: 0'u32
-      else: crc32Update(0xFFFFFFFF'u32, unsafeAddr dec[0], dec.len) xor
-        0xFFFFFFFF'u32
-    let expect =
-      if useHashMac: rarHashMacCrc(hashKey, raw)
-      else: raw
-    if expect != storedCrc:
-      # Wrong password also lands here when PswCheck was all-zero
-      # (no explicit check); report as checksum to avoid oracle.
-      raise newException(RarCodecError, "rar: data crc mismatch")
+  discard hasBlake
+  verifyRarIntegrity(dec, unpacked, known, hasCrc, storedCrc, 0,
+    newSeq[byte](0), useHashMac, hashKey)
 
 proc decryptRarMemberBytes*(mm: RarMember; src: Input;
     ctx: ArchiveContext): string =
@@ -1452,9 +1644,11 @@ proc decodeRarMember*(cache: RarGroupCache; ctx: ArchiveContext; src: Input;
     if m.meth notin 1 .. 5:
       raise newException(RarCodecError,
         "rar: unknown compression method " & $m.meth)
-    if int(m.dictSize) != cache.state.dictSize or
-        m.algo70 != (cache.state.algoVer == 1):
-      # Dictionary change forces Solid=false: fresh window.
+    if int(m.dictSize) != cache.state.dictSize:
+      # Dictionary change forces Solid=false: fresh window. A coding-version
+      # change mid-stream (RAR5-compat headers over RAR5 data, then RAR7
+      # data) does not reset: window and reps carry across, only the
+      # distance alphabet of new tables changes (decodeMember's algoVer).
       resetUnpack(cache.state, int(m.dictSize),
         if m.algo70: 1 else: 0)
     let limit =
@@ -1481,19 +1675,16 @@ proc decodeRarMember*(cache: RarGroupCache; ctx: ArchiveContext; src: Input;
       let sp = spanAt(src, mm.dataOff, mm.dataLen)
       dec = decodeMember(cache.state, sp.p, sp.len, limit,
         if m.algo70: 1 else: 0)
-    if mm.encrypted and mm.useHashMac:
-      verifyRarDecodedCrypt(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
-        mm.dataCrc, mm.hasBlake, useMac, hashKey)
-    else:
-      verifyRarDecoded(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
-        mm.dataCrc, mm.hasBlake)
+    verifyRarIntegrity(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
+      mm.dataCrc, mm.hashType, mm.hashData, useMac, hashKey)
     cache.decoded[mm.idx] = dec
     cache.upto[grp] = i
   cache.decoded[idx]
 
 # ---------- multivolume solid-group decode cache ----------
 
-proc parseExtra(inp: Input; extraEnd: int; entry: var RarEntry) =
+proc parseExtra(inp: Input; extraEnd: int; entry: var RarEntry;
+    isService = false) =
   ## Scan extra records; tolerant trailing junk ends the walk.
   while inputPos(inp) < extraEnd:
     let recStart = inputPos(inp)
@@ -1547,7 +1738,92 @@ proc parseExtra(inp: Input; extraEnd: int; entry: var RarEntry) =
       except CatchableError:
         seek(inp, save)
     elif typ == 0x02:
-      entry.hasBlake = true
+      # File hash record: HashType vint + hash bytes to the record end.
+      # Stored verbatim (length included) so verification can refuse a
+      # short/long BLAKE2sp record instead of falling back to CRC32.
+      let save = inputPos(inp)
+      try:
+        let ht = readVint(inp)
+        let hlen = recEnd - inputPos(inp)
+        if hlen < 0 or hlen > 1024:
+          raise newException(RarError, "rar: bad hash record")
+        var hd = newSeq[byte](hlen)
+        if hlen > 0:
+          let hs = readSpan(inp, hlen)
+          copyMem(addr hd[0], hs.p, hlen)
+        entry.hashType = ht
+        entry.hashData = hd
+        entry.hasBlake = ht == 0
+      except CatchableError:
+        seek(inp, save)
+    elif typ == 0x03:
+      # HTIME: flags vint + per-flag timestamps. Bit layout: bit0 unix
+      # seconds (else Windows FILETIME), bits1-3 modified/created/
+      # accessed present, bit4 nanosecond fractions follow the seconds
+      # (unix only). Only modified time maps onto FileMeta; a malformed
+      # record is ignored (the plain mtime field stands).
+      let save = inputPos(inp)
+      try:
+        let fl = readVint(inp)
+        if (fl and not 0x1F'u64) == 0 and (fl and 0x0E'u64) != 0 and
+            (fl and 0x11'u64) != 0x10'u64:
+          let unixT = (fl and 1) != 0
+          var count = 0
+          for b in 1 .. 3:
+            if (fl and (1'u64 shl b)) != 0:
+              inc count
+          let width = if unixT: 4 else: 8
+          let fractions = unixT and (fl and 0x10) != 0
+          let expect = count * (width + (if fractions: 4 else: 0))
+          if recEnd - inputPos(inp) == expect:
+            var secs: array[3, uint64]
+            var fracs: array[3, uint64]
+            var idx = 0
+            for slot in 0 .. 2:
+              if (fl and (2'u64 shl slot)) != 0:
+                if unixT:
+                  secs[idx] = readU32le(inp).uint64
+                else:
+                  let sp8 = readSpan(inp, 8)
+                  var v: uint64 = 0
+                  for i in 0 ..< 8:
+                    v = v or (uint64(byteAt(inp, inputPos(inp) - 8 + i)) shl (i * 8))
+                  discard sp8
+                  secs[idx] = v
+                inc idx
+            if fractions:
+              for slot in 0 ..< count:
+                fracs[slot] = readU32le(inp).uint64
+            if (fl and 2) != 0:
+              if fracs[0] >= 1_000_000_000'u64:
+                raise newException(RarError, "rar: bad HTIME fraction")
+              if unixT:
+                entry.modTime = fromUnix(secs[0].int64) +
+                  initDuration(nanoseconds = fracs[0].int64)
+              else:
+                # FILETIME (100ns ticks since 1601) -> unix nanos.
+                let unixTicks = secs[0].int64 - 116_444_736_000_000_000'i64
+                var sec = unixTicks div 10_000_000'i64
+                var rem = unixTicks mod 10_000_000'i64
+                if rem < 0:
+                  dec sec
+                  rem += 10_000_000'i64
+                entry.modTime = fromUnix(sec) +
+                  initDuration(nanoseconds = rem * 100)
+      except CatchableError:
+        seek(inp, save)
+    elif typ == 0x04:
+      # File versioning: flags vint + version-number vint. Versioned
+      # members are named "<name>;<version>" (the newest version has no
+      # record); version 0 means none. Short records count as 0.
+      let save = inputPos(inp)
+      try:
+        discard readVint(inp)
+        let ver = readVint(inp)
+        if ver != 0 and not isService:
+          entry.name = entry.name & ";" & $ver
+      except CatchableError:
+        seek(inp, save)
     elif typ == 0x05:
       # redirection: redirType, flags, nameLen, name
       let save = inputPos(inp)
@@ -1560,13 +1836,15 @@ proc parseExtra(inp: Input; extraEnd: int; entry: var RarEntry) =
           if nl > 0:
             let s = readSpan(inp, int(nl))
             copyMem(addr nm[0], s.p, int(nl))
+          entry.redirType = rt
+          entry.linkTarget = nm
           if rt in [1'u64, 2'u64, 3'u64]:
+            # Unix symlink / Windows symlink (file) / Windows symlink (dir)
             entry.isSymlink = true
-            entry.linkTarget = nm
-          else:
-            # hardlink/filecopy: mark encrypted=false but unsupported
-            entry.linkTarget = nm
-            entry.isSymlink = false
+          elif rt == 4'u64:
+            entry.isHardlink = true
+          elif rt == 5'u64:
+            entry.isFileCopy = true
         seek(inp, save)
       except RarError:
         discard
@@ -1690,14 +1968,96 @@ proc parseHeadCrypt*(typeSpecific: string; recEnd: int): tuple[
       result.check[i] = typeSpecific[pos + i].byte
   discard recEnd
 
+proc rarEntryOpener(e: RarEntry; src: Input; ctx: ArchiveContext;
+    cache: RarGroupCache; idx: int; pwd: string): proc(): Input {.closure.} =
+  ## Factory for one regular entry's opener. A factory (not an inline
+  ## closure in the walk loop) so every entry gets fresh captured cells:
+  ## inline loop closures share variable slots and would serve the last
+  ## walked file's data to deferred opens (hardlink/filecopy forwarding,
+  ## vfs rescans).
+  var owned = ""
+  var done = false
+  result = proc(): Input =
+    if compMethod(e.compInfo) == 0:
+      if ctx.maxRarUnpackedBytes != 0 and
+          e.size > ctx.maxRarUnpackedBytes:
+        raise newException(RarError, "rar: unpacked size exceeds cap")
+      if e.encrypted:
+        if pwd == "":
+          raise newException(RarError, "rar: password required")
+        if e.cryptVer != 0:
+          raise newException(RarCodecError,
+            "rar: unknown encryption version")
+        if e.cryptLg2 > rarKdfMaxLg2:
+          raise newException(RarCodecError,
+            "rar: KDF count exceeds decoder maximum")
+        let keys = deriveRarKeys(pwd, e.cryptSalt, e.cryptLg2)
+        var stored: array[12, byte]
+        for i in 0 ..< 12:
+          stored[i] = e.cryptCheck[i]
+        if e.hasCryptCheck and not rarVerifyCheck(stored, keys.checkRaw):
+          raise newException(RarError, "rar: incorrect password")
+        let sp = spanAt(src, e.dataOff, e.dataLen)
+        var ct = newSeq[byte](sp.len)
+        if sp.len > 0:
+          copyMem(addr ct[0], sp.p, sp.len)
+        let fullPt = decryptRarBytes(ct, keys.key, e.cryptIv)
+        # Zero padding: ciphertext pads to 16 bytes; plaintext is
+        # the first e.size bytes.
+        if fullPt.len < int(e.size):
+          raise newException(RarError, "rar: truncated file data")
+        let pt = fullPt[0 ..< int(e.size)]
+        verifyRarIntegrity(pt, cast[uint64](e.size), true, e.hasCrc,
+          e.dataCrc, e.hashType, e.hashData, e.useHashMac, keys.hashKey)
+        owned = pt
+        done = true
+        return openInputString(owned)
+      if e.dataLen != int(e.size):
+        raise newException(RarError, "rar: size mismatch")
+      let sp = spanAt(src, e.dataOff, e.dataLen)
+      verifyRarSpan(sp, cast[uint64](e.size), true, e.hasCrc,
+        e.dataCrc, e.hashType, e.hashData)
+      return openInputView(sp, src)
+    if not done:
+      owned = decodeRarMember(cache, ctx, src, idx)
+      done = true
+    openInputString(owned)
+
 proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
     handle: FileHandler) =
   if remaining(inp) < 8:
     raise newException(RarError, "rar: truncated signature")
   let sig = readSpan(inp, 8)
-  if not spanEqual(sig, rar5Magic):
-    raise newException(RarError, "rar: bad signature")
+  checkRarSignature(sig)
   let groupCache = RarGroupCache()
+  let registry = RarLinkRegistry(
+    openers: initTable[string, proc(): Input {.closure.}]())
+  var skipDirs: seq[string] = @[]
+  proc deliver(fi: FileInfo): bool =
+    ## One handler delivery honoring SkipAll/SkipDir/continueOnError like
+    ## the zip/tar/7z walks. Returns false when the walk must stop.
+    ## Entries under a skipped directory are suppressed at delivery;
+    ## walk bookkeeping (solid membership, link registry) has already
+    ## happened, so suppression never disturbs decode order.
+    for sd in skipDirs:
+      if fi.nameInArchive == sd or
+          fi.nameInArchive.startsWith(sd & "/"):
+        return true
+    try:
+      {.gcsafe.}:
+        handle(ctx, fi)
+    except SkipAll:
+      return false
+    except SkipDir:
+      if fi.isDir():
+        skipDirs.add(fi.nameInArchive)
+    except CatchableError as e:
+      if r.continueOnError and not ctx.cancelled():
+        discard
+      else:
+        raise newException(ArchiveError,
+          "handling file: " & fi.nameInArchive & ": " & e.msg)
+    result = true
   var headerCount = 0
   var index = 0
   while true:
@@ -1725,9 +2085,25 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
         0xFFFFFFFF'u32
     if calc != storedCrc:
       if r.continueOnError:
-        seek(inp, headerEnd)
-        # skip data if present? need flags; parse minimally: try skip
-        continue
+        # Best-effort resync: parse the (untrusted) header fields far
+        # enough to skip this block's data area, then continue. Any
+        # structural failure re-raises the CRC error.
+        try:
+          discard readVint(inp) # header type
+          let hf2 = readVint(inp)
+          if (hf2 and 0x0001) != 0:
+            discard readVint(inp)
+          var ds2: uint64 = 0
+          if (hf2 and 0x0002) != 0:
+            ds2 = readVint(inp)
+          if inputPos(inp) > headerEnd or
+              ds2 > uint64(remaining(inp)):
+            raise newException(RarError, "rar: header crc mismatch")
+          seek(inp, headerEnd)
+          skip(inp, int(ds2))
+          continue
+        except CatchableError:
+          raise newException(RarError, "rar: header crc mismatch")
       raise newException(RarError, "rar: header crc mismatch")
     let htype = readVint(inp)
     let hflags = readVint(inp)
@@ -1799,7 +2175,8 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
         if extraStart < inputPos(inp) or headerEnd < extraStart:
           raise newException(RarError, "rar: bad extra area")
         seek(inp, extraStart)
-        parseExtra(inp, headerEnd, entry)
+        parseExtra(inp, headerEnd, entry, isService)
+        nm = entry.name # version records may have suffixed it
         seek(inp, headerEnd)
       else:
         seek(inp, headerEnd)
@@ -1832,8 +2209,8 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
         ctx.reportProgress(nm, index, -1, 0)
         inc index
         # gcsafe by confinement: handle runs synchronously in this thread.
-        {.gcsafe.}:
-          handle(ctx, fi)
+        if not deliver(fi):
+          return
         continue
       if entry.isSymlink:
         if dataSize != 0:
@@ -1847,8 +2224,29 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
           linkTarget: entry.linkTarget, open: stringOpener(""))
         ctx.reportProgress(nm, index, -1, entry.size)
         inc index
-        {.gcsafe.}:
-          handle(ctx, fi)
+        if not deliver(fi):
+          return
+        continue
+      if entry.isHardlink or entry.isFileCopy:
+        # Redirection to another member: no data area (the header's
+        # unpacked size is the target's). Content resolves through the
+        # target's opener; hardlink-ness is preserved in the metadata.
+        if dataSize != 0:
+          if dataSize > uint64(remaining(inp)):
+            raise newException(RarError, "rar: truncated link data")
+          skip(inp, int(dataSize))
+        var meta = FileMeta(name: baseNameV(nm), size: entry.size,
+          mode: entry.mode, modTime: entry.modTime, isDir: false,
+          isSymlink: false, isHardlink: entry.isHardlink,
+          isRegular: entry.isFileCopy)
+        let fwd = linkForwardOpener(registry, entry.linkTarget)
+        let fi = FileInfo(meta: meta, nameInArchive: nm,
+          linkTarget: entry.linkTarget, open: fwd)
+        registry.openers[nm] = fwd
+        ctx.reportProgress(nm, index, -1, entry.size)
+        inc index
+        if not deliver(fi):
+          return
         continue
       # regular file
       if uint64(remaining(inp)) < dataSize:
@@ -1864,74 +2262,15 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
       var meta = FileMeta(name: baseNameV(nm), size: e.size,
         mode: e.mode, modTime: e.modTime, isDir: false,
         isSymlink: false, isRegular: true)
-      # Compressed: decoded lazily on first open into a closure-owned
-      # buffer (proven to pin the bytes under ORC + pressure, unlike a
-      # bare table fetch whose buffer may be reused by later big
-      # allocations). The shared table still dedups repeat opens and
-      # solid intermediates; all validation lives in decodeRarMember.
-      var owned = ""
-      var done = false
-      let ePwd = r.password
-      proc opener(): Input =
-        if compMethod(e.compInfo) == 0:
-          if curCtx.maxRarUnpackedBytes != 0 and
-              e.size > curCtx.maxRarUnpackedBytes:
-            raise newException(RarError, "rar: unpacked size exceeds cap")
-          if e.encrypted:
-            if ePwd == "":
-              raise newException(RarError, "rar: password required")
-            if e.cryptVer != 0:
-              raise newException(RarCodecError,
-                "rar: unknown encryption version")
-            if e.cryptLg2 > rarKdfMaxLg2:
-              raise newException(RarCodecError,
-                "rar: KDF count exceeds decoder maximum")
-            let keys = deriveRarKeys(ePwd, e.cryptSalt, e.cryptLg2)
-            var stored: array[12, byte]
-            for i in 0 ..< 12:
-              stored[i] = e.cryptCheck[i]
-            if e.hasCryptCheck and not rarVerifyCheck(stored, keys.checkRaw):
-              raise newException(RarError, "rar: incorrect password")
-            let sp = spanAt(src, e.dataOff, e.dataLen)
-            var ct = newSeq[byte](sp.len)
-            if sp.len > 0:
-              copyMem(addr ct[0], sp.p, sp.len)
-            let fullPt = decryptRarBytes(ct, keys.key, e.cryptIv)
-            # Zero padding: ciphertext pads to 16 bytes; plaintext is
-            # the first e.size bytes.
-            if fullPt.len < int(e.size):
-              raise newException(RarError, "rar: truncated file data")
-            let pt = fullPt[0 ..< int(e.size)]
-            if e.hasCrc and pt.len > 0:
-              let raw = crc32Update(0xFFFFFFFF'u32, unsafeAddr pt[0],
-                pt.len) xor 0xFFFFFFFF'u32
-              let expect =
-                if e.useHashMac: rarHashMacCrc(keys.hashKey, raw)
-                else: raw
-              if expect != e.dataCrc:
-                raise newException(RarError, "rar: data crc mismatch")
-            # Pin the plaintext in the closure env (same ORC pattern
-            # as the compressed path).
-            owned = pt
-            done = true
-            return openInputString(owned)
-          if e.dataLen != int(e.size):
-            raise newException(RarError, "rar: size mismatch")
-          let sp = spanAt(src, e.dataOff, e.dataLen)
-          if e.hasCrc and e.dataLen > 0:
-            let got =
-              if sp.len == 0: 0'u32
-              else: crc32Update(0xFFFFFFFF'u32, sp.p, sp.len) xor
-                0xFFFFFFFF'u32
-            if got != e.dataCrc:
-              raise newException(RarError, "rar: data crc mismatch")
-          return openInputView(sp, src)
-        if not done:
-          owned = decodeRarMember(cache, curCtx, src, curIdx)
-          done = true
-        openInputString(owned)
+      # Factory opener: fresh captured cells per entry, so deferred opens
+      # (hardlink forwarding, vfs rescans) read this entry's bytes, not
+      # the last walked file's. Decoded lazily on first open into a
+      # closure-owned buffer (pins bytes under ORC; the shared solid
+      # cache dedups repeat opens and solid intermediates).
+      let opener = rarEntryOpener(e, src, curCtx, cache, curIdx, r.password)
       let fi = FileInfo(meta: meta, nameInArchive: nm, linkTarget: "",
         open: opener)
+      registry.openers[nm] = opener
       # Record solid-group membership for forward decode (metadata only,
       # no version/dict validation: the opener reports the real error).
       # All non-STORE methods record, so unknown methods still list and
@@ -1943,8 +2282,10 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
         let algo70 = ver == 1 and compat == 0
         let ds = rarDictSize(e.compInfo)
         var grp = cache.groupId
+        # Coding version is not part of group identity: a solid stream may
+        # switch from RAR5-compat headers to RAR7 data without resetting.
         if not cache.hasGroup or not compSolid(e.compInfo) or
-            ds != cache.groupDict or algo70 != cache.groupAlgo70:
+            ds != cache.groupDict:
           inc cache.groupId
           grp = cache.groupId
           cache.hasGroup = true
@@ -1958,6 +2299,7 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
           compInfo: e.compInfo, dataOff: e.dataOff, dataLen: e.dataLen,
           unpacked: cast[uint64](e.size), unpackedKnown: known,
           hasCrc: e.hasCrc, dataCrc: e.dataCrc, hasBlake: e.hasBlake,
+          hashType: e.hashType, hashData: e.hashData,
           dictSize: ds, algo70: algo70, meth: meth, grp: grp,
           encrypted: e.encrypted, cryptVer: e.cryptVer,
           cryptFlags: e.cryptFlags, cryptLg2: e.cryptLg2,
@@ -1966,8 +2308,8 @@ proc extractRar*(r: Rar; ctx: ArchiveContext; inp: Input;
           useHashMac: e.useHashMac, password: r.password))
       ctx.reportProgress(nm, index, -1, e.size)
       inc index
-      {.gcsafe.}:
-        handle(ctx, fi)
+      if not deliver(fi):
+        return
       skip(inp, int(dataSize))
     of 4:
       # HEAD_CRYPT (archive-wide header encryption): derive the archive
@@ -2185,6 +2527,39 @@ proc verifyStreamedRar(unpacked: uint64; known, hasCrc: bool;
     if expect != storedCrc:
       raise newException(RarCodecError, "rar: data crc mismatch")
 
+proc verifyStreamedRarHash(f: File; entry: RarEntry; useHashMac: bool;
+    hashKey: array[32, byte]; chunk: var PooledBuffer[byte];
+    ctx: ArchiveContext) =
+  ## BLAKE2sp verification over an already-written output file (streaming
+  ## path): re-reads `f` chunked through the caller's pool. Only called
+  ## when the entry carries a hash record. Unknown types are ignored; a
+  ## type-0 record of the wrong length is an error.
+  if entry.hashType != 0:
+    return
+  if entry.hashData.len != 32:
+    raise newException(RarCodecError,
+      "rar: BLAKE2sp hash record has invalid length")
+  var h = initBlake2spHasher()
+  chunk.reserve(StreamChunkSize)
+  setFilePos(f, 0)
+  var remaining = getFileSize(f)
+  while remaining > 0:
+    ctx.checkCancelled()
+    let take = min(remaining, chunk.cap.int64).int
+    let n = readBuffer(f, addr chunk.data[0], take)
+    if n <= 0:
+      raise newException(RarError, "rar: truncated file data")
+    updateBlake2sp(h, chunk.data.toOpenArray(0, n - 1))
+    remaining -= n.int64
+  var actual = finalizeBlake2sp(h)
+  if useHashMac:
+    actual = rarHashMac(hashKey, actual)
+  var diff: byte = 0
+  for i in 0 ..< 32:
+    diff = diff or (actual[i] xor entry.hashData[i])
+  if diff != 0:
+    raise newException(RarCodecError, "rar: data hash mismatch")
+
 proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
     ctx: ArchiveContext) =
   ## Bounded-memory RAR extraction to a directory tree: entries stream
@@ -2205,8 +2580,7 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
     if remaining(inp) < 8:
       raise newException(RarError, "rar: truncated signature")
     let sig = readSpan(inp, 8)
-    if not spanEqual(sig, rar5Magic):
-      raise newException(RarError, "rar: bad signature")
+    checkRarSignature(sig)
     var bulk: File
     if not open(bulk, path, fmRead):
       raise newException(RarError, "rar open: cannot reopen for streaming")
@@ -2330,7 +2704,8 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
             if extraStart < inputPos(hin) or headerLen < extraStart:
               raise newException(RarError, "rar: bad extra area")
             seek(hin, extraStart)
-            parseExtra(hin, headerLen, entry)
+            parseExtra(hin, headerLen, entry, isService)
+            nm = entry.name
           if (hflags and 0x0008) != 0 or (hflags and 0x0010) != 0:
             raise newException(RarError,
               "rar: split volume part; use extractRarVolumes with all volumes")
@@ -2360,12 +2735,74 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
             createDir(parentDir(dest))
             createSymlink(entry.linkTarget, dest)
             continue
+          if entry.isHardlink or entry.isFileCopy:
+            # Target was extracted earlier in the walk (WinRAR layout);
+            # materialize from the already-written file.
+            if dataSize != 0:
+              if dataSize > uint64(remaining(inp)):
+                raise newException(RarError, "rar: truncated link data")
+              seek(inp, dataStart + int(dataSize))
+            let dest = rarSafeDestPath(outPath, nm)
+            let targetDest = rarSafeDestPath(outPath, entry.linkTarget)
+            ctx.reportProgress(nm, index, -1, entry.size)
+            inc index
+            createDir(parentDir(dest))
+            if not fileExists(targetDest):
+              raise newException(RarError,
+                "rar: link target not extracted: " & entry.linkTarget)
+            if entry.isHardlink:
+              try:
+                createHardlink(targetDest, dest)
+              except CatchableError as e:
+                raise newException(RarError,
+                  "rar: cannot create hardlink: " & e.msg)
+            else:
+              var sf: File
+              if not open(sf, targetDest, fmRead):
+                raise newException(RarError,
+                  "rar: cannot open link target: " & entry.linkTarget)
+              var df: File
+              if not open(df, dest, fmWrite):
+                close(sf)
+                raise newException(RarError,
+                  "rar: cannot create file copy: " & nm)
+              try:
+                chunkPool.reserve(StreamChunkSize)
+                if chunkPool.cap <= 0:
+                  raise newException(RarError, "rar: chunk too small")
+                var left = getFileSize(sf)
+                setFilePos(sf, 0)
+                while left > 0:
+                  ctx.checkCancelled()
+                  let take = min(left, chunkPool.cap.int64).int
+                  let n = readBuffer(sf, addr chunkPool.data[0], take)
+                  if n <= 0:
+                    raise newException(RarError,
+                      "rar: truncated file data")
+                  var woff = 0
+                  while woff < n:
+                    let w = writeBuffer(df, addr chunkPool.data[woff],
+                      n - woff)
+                    if w <= 0:
+                      raise newException(RarError,
+                        "rar: short write: " & nm)
+                    woff += w
+                  left -= n.int64
+              finally:
+                close(sf)
+                close(df)
+            continue
           # Regular file.
           if uint64(remaining(inp)) < dataSize:
             raise newException(RarError, "rar: truncated file data")
           let dataLen = int(dataSize)
           let known = (fileFlags and 0x0008) == 0
           let unpackedU = unpacked
+          # A well-formed BLAKE2sp record supersedes the CRC32 check:
+          # CRC verification is skipped in the helpers below and the hash
+          # is verified over the finished file instead.
+          let hashSupersedes = entry.hashData.len == 32 and
+            entry.hashType == 0
           let dest = rarSafeDestPath(outPath, nm)
           ctx.reportProgress(nm, index, -1, entry.size)
           inc index
@@ -2404,11 +2841,17 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                 streamRarStoredDecryptedToFile(keys.key, entry.cryptIv,
                   bulk, dataStart, dataLen, entry.size, f, chunkPool,
                   keys.hashKey, entry.useHashMac, entry.dataCrc,
-                  entry.hasCrc, nm, ctx)
+                  entry.hasCrc and not hashSupersedes, nm, ctx)
+                if entry.hashData.len > 0:
+                  verifyStreamedRarHash(f, entry, entry.useHashMac,
+                    keys.hashKey, chunkPool, ctx)
               else:
                 streamRarStoredToFile(bulk, dataStart, dataLen, f,
                   chunkPool, int(entry.size), entry.dataCrc,
-                  entry.hasCrc, nm, ctx)
+                  entry.hasCrc and not hashSupersedes, nm, ctx)
+                if entry.hashData.len > 0:
+                  verifyStreamedRarHash(f, entry, false,
+                    default(array[32, byte]), chunkPool, ctx)
             else:
               # Compressed: empty members cost nothing (mirrors the
               # decoder's early return: no validation, no state change).
@@ -2416,6 +2859,11 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                 if known and unpackedU != 0:
                   raise newException(RarCodecError,
                     "rar: truncated file data")
+                if entry.hashData.len > 0 and not entry.encrypted:
+                  # Empty members normally carry no data area to hash; an
+                  # unencrypted hash record still pins the empty output.
+                  verifyStreamedRarHash(f, entry, false,
+                    default(array[32, byte]), chunkPool, ctx)
               else:
                 let fm = checkRarMethod(compInfo, unpackedU, ctx)
                 if fm.meth notin 1 .. 5:
@@ -2427,7 +2875,7 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                 let ds = rarDictSize(compInfo)
                 var grp = groupId
                 if not hasGroup or not compSolid(compInfo) or
-                    ds != groupDict or algo70 != groupAlgo70:
+                    ds != groupDict:
                   inc groupId
                   grp = groupId
                   hasGroup = true
@@ -2438,9 +2886,10 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                   resetUnpack(st, int(fm.dictSize),
                     if fm.algo70: 1 else: 0)
                   curGroup = grp
-                elif int(fm.dictSize) != st.dictSize or
-                    fm.algo70 != (st.algoVer == 1):
+                elif int(fm.dictSize) != st.dictSize:
                   # Dictionary change forces Solid=false: fresh window.
+                  # Coding-version change alone keeps history (see
+                  # decodeRarMember): only new tables use the new alphabet.
                   resetUnpack(st, int(fm.dictSize),
                     if fm.algo70: 1 else: 0)
                 let limit =
@@ -2503,8 +2952,12 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                       crc = applyRarFiltersToFile(f, dec.filters, stagePool)
                   # Empty plaintext verifies like an empty decode (known
                   # nonzero size still raises size mismatch below).
-                  verifyStreamedRar(unpackedU, known, entry.hasCrc,
+                  verifyStreamedRar(unpackedU, known,
+                    entry.hasCrc and not hashSupersedes,
                     entry.dataCrc, bytes, crc, useMac, hashKey)
+                  if entry.hashData.len > 0:
+                    verifyStreamedRarHash(f, entry, useMac, hashKey,
+                      chunkPool, ctx)
                 else:
                   let sp = spanAt(inp, dataStart, dataLen)
                   let dec = decodeRarMemberToFile(st, sp.p, sp.len, limit,
@@ -2513,8 +2966,12 @@ proc extractRarToDirStreaming*(r: Rar; path, outPath: string;
                   crc = dec.crc
                   if dec.filters.len > 0:
                     crc = applyRarFiltersToFile(f, dec.filters, stagePool)
-                  verifyStreamedRar(unpackedU, known, entry.hasCrc,
+                  verifyStreamedRar(unpackedU, known,
+                    entry.hasCrc and not hashSupersedes,
                     entry.dataCrc, bytes, crc, false, hashKey)
+                  if entry.hashData.len > 0:
+                    verifyStreamedRarHash(f, entry, false, hashKey,
+                      chunkPool, ctx)
             ok = true
           finally:
             close(f)
@@ -2580,8 +3037,7 @@ proc readRarComment*(ctx: ArchiveContext; inp: Input;
   if remaining(inp) < 8:
     raise newException(RarError, "rar: truncated signature")
   let sig = readSpan(inp, 8)
-  if not spanEqual(sig, rar5Magic):
-    raise newException(RarError, "rar: bad signature")
+  checkRarSignature(sig)
   var archKey: array[32, byte]
   var hdrEnc = false
   var headerCount = 0
@@ -2710,6 +3166,50 @@ proc readRarComment*(ctx: ArchiveContext; inp: Input;
     discard unpacked
   result = ""
 
+proc collectRarVolumes*(firstPath: string): seq[string] =
+  ## Ordered volume paths of a multivolume set starting at `firstPath`.
+  ## WinRAR new-style names are recognised (`base.part01.rar`, digits
+  ## width taken from the given name; unpadded growth past the width).
+  ## For a plain `base.rar` first volume, siblings `base.part1.rar`,
+  ## `base.part01.rar`, then `base.part001.rar` are probed in that order
+  ## and the first hit defines the convention. Returns `@[firstPath]`
+  ## when no continuation exists (or the file itself is missing — the
+  ## caller's open reports that).
+  if not fileExists(firstPath):
+    return @[firstPath]
+  let (dir, name, ext) = splitFile(firstPath)
+  proc volPath(base: string; num, width: int): string =
+    var numStr = $num
+    while numStr.len < width:
+      numStr = "0" & numStr
+    joinPath(dir, base & ".part" & numStr & ext)
+  let low = name.toLowerAscii()
+  let pidx = low.rfind(".part")
+  if pidx >= 0:
+    let digits = name[pidx + 5 .. ^1]
+    if digits.len > 0 and digits.allCharsInSet(Digits):
+      let base = name[0 ..< pidx]
+      let width = digits.len
+      var n = parseInt(digits)
+      while true:
+        let cand = volPath(base, n, width)
+        if not fileExists(cand):
+          break
+        result.add(cand)
+        inc n
+      return
+  # Plain first-volume name: probe the three conventions in order.
+  for width in [1, 2, 3]:
+    let cand = volPath(name, 1, width)
+    if fileExists(cand):
+      result = @[firstPath]
+      var n = 1
+      while fileExists(volPath(name, n, width)):
+        result.add(volPath(name, n, width))
+        inc n
+      return
+  result = @[firstPath]
+
 # ---------- multivolume reader ----------
 
 type RarVolFrag = object
@@ -2718,6 +3218,8 @@ type RarVolFrag = object
   volIdx: int
   storedCrc: uint32
   hasCrc: bool
+  hashType: uint64
+  hashData: seq[byte] ## this fragment's own hash record, if any
 
 type RarVolLogical = object
   name: string
@@ -2731,6 +3233,8 @@ type RarVolLogical = object
   hasCrcFinal: bool
   dataCrcFinal: uint32
   hasBlake: bool
+  hashTypeFinal: uint64
+  hashDataFinal: seq[byte] ## final fragment's hash record (whole-member hash)
   encrypted: bool
   cryptVer: int
   cryptFlagsFinal: uint64
@@ -2750,6 +3254,8 @@ type VolGroupMember = object
   hasCrc*: bool
   dataCrc*: uint32
   hasBlake*: bool
+  hashType*: uint64
+  hashData*: seq[byte]
   dictSize*: uint64
   algo70*: bool
   meth*: int
@@ -2816,9 +3322,9 @@ proc decodeVolMember*(cache: VolGroupCache; ctx: ArchiveContext;
     if m.meth notin 1 .. 5:
       raise newException(RarCodecError,
         "rar: unknown compression method " & $m.meth)
-    if int(m.dictSize) != cache.state.dictSize or
-        m.algo70 != (cache.state.algoVer == 1):
-      # Dictionary change forces Solid=false: fresh window.
+    if int(m.dictSize) != cache.state.dictSize:
+      # Dictionary change forces Solid=false: fresh window. Coding-version
+      # change alone keeps history (see decodeRarMember).
       resetUnpack(cache.state, int(m.dictSize),
         if m.algo70: 1 else: 0)
     # Reassemble packed bytes from fragments (single copy, capped).
@@ -2877,12 +3383,8 @@ proc decodeVolMember*(cache: VolGroupCache; ctx: ArchiveContext;
       else:
         dec = decodeMember(cache.state, unsafeAddr packed[0],
           packed.len, limit, if m.algo70: 1 else: 0)
-    if mm.encrypted and mm.useHashMac:
-      verifyRarDecodedCrypt(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
-        mm.dataCrc, mm.hasBlake, useMac, hashKey)
-    else:
-      verifyRarDecoded(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
-        mm.dataCrc, mm.hasBlake)
+    verifyRarIntegrity(dec, mm.unpacked, mm.unpackedKnown, mm.hasCrc,
+      mm.dataCrc, mm.hashType, mm.hashData, useMac, hashKey)
     cache.decoded[mm.idx] = dec
     cache.upto[grp] = i
   cache.decoded[idx]
@@ -2960,23 +3462,42 @@ proc rebuildClearVolume*(inp: Input; archKey: array[32, byte];
   if remaining(inp) < 8:
     raise newException(RarError, "rar: truncated signature")
   let sig = readSpan(inp, 8)
-  if not spanEqual(sig, rar5Magic):
-    raise newException(RarError, "rar: bad signature")
+  checkRarSignature(sig)
   writeStr(outp, rar5Magic)
-  if skipHeadCrypt:
-    # Consume the clear HEAD_CRYPT (validated); it is not copied.
-    if remaining(inp) < 4:
-      raise newException(RarError, "rar: truncated header crc")
-    discard readU32le(inp)
+  # WinRAR repeats a clear HEAD_CRYPT (same salt) at the head of every
+  # volume; our writer emits it only in volume 1. Consume a leading clear
+  # HEAD_CRYPT whenever present and never copy it; `skipHeadCrypt` is kept
+  # for call-site compatibility and no longer gates this.
+  discard skipHeadCrypt
+  block skipClearHeadCrypt:
+    let savePos = inputPos(inp)
+    if remaining(inp) < 5:
+      break
+    let storedCrc = readU32le(inp)
     let hsizePos = inputPos(inp)
-    let hsize = readVint(inp)
-    if hsize > rarMaxHeaderSize.uint64:
-      raise newException(RarError, "rar: header too large")
+    var hsize: uint64
+    try:
+      hsize = readVint(inp)
+    except CatchableError:
+      seek(inp, savePos)
+      break
+    if hsize > rarMaxHeaderSize.uint64 or uint64(remaining(inp)) < hsize:
+      seek(inp, savePos)
+      break
     let bodyStart = inputPos(inp)
-    if uint64(remaining(inp)) < hsize:
-      raise newException(RarError, "rar: truncated header")
-    let headerEnd = bodyStart + int(hsize)
-    seek(inp, headerEnd)
+    let hcSpan = spanAt(inp, hsizePos, (bodyStart - hsizePos) + int(hsize))
+    let hcCalc =
+      if hcSpan.len == 0: 0xFFFFFFFF'u32
+      else: crc32Update(0xFFFFFFFF'u32, hcSpan.p, hcSpan.len) xor
+        0xFFFFFFFF'u32
+    if hcCalc != storedCrc:
+      seek(inp, savePos)
+      break
+    let ht = readVint(inp)
+    if ht != 4:
+      seek(inp, savePos)
+      break
+    seek(inp, bodyStart + int(hsize))
   while true:
     ctx.checkCancelled()
     if remaining(inp) == 0:
@@ -3013,6 +3534,110 @@ proc rebuildClearVolume*(inp: Input; archKey: array[32, byte];
     if ht == 5:
       break
   take(outp)
+
+proc volStoreOpener(e: RarEntry; src: Input; fragOff, fragLen: int):
+    proc(): Input {.closure.} =
+  ## Factory opener for a whole-file unencrypted STORE volume entry
+  ## (fresh captures per entry — see rarEntryOpener).
+  result = proc(): Input =
+    verifyRarSpan(spanAt(src, fragOff, fragLen), cast[uint64](e.size), true,
+      e.hasCrc, e.dataCrc, e.hashType, e.hashData)
+    openInputView(spanAt(src, fragOff, fragLen), src)
+
+proc volWholeOpener(e: RarEntry; src: Input; fragOff, fragLen: int;
+    methW: int; cache: VolGroupCache; ctx: ArchiveContext;
+    vols: seq[Input]; pwd: string; idx: int): proc(): Input {.closure.} =
+  ## Factory opener for a whole-file volumes entry: encrypted STORE
+  ## decrypts its span; anything else decodes via the solid cache.
+  var owned = ""
+  var done = false
+  result = proc(): Input =
+    if not done:
+      if methW == 0:
+        if ctx.maxRarUnpackedBytes != 0 and
+            e.size > ctx.maxRarUnpackedBytes:
+          raise newException(RarError, "rar: unpacked size exceeds cap")
+        if pwd == "":
+          raise newException(RarError, "rar: password required")
+        if e.cryptVer != 0:
+          raise newException(RarCodecError,
+            "rar: unknown encryption version")
+        if e.cryptLg2 > rarKdfMaxLg2:
+          raise newException(RarCodecError,
+            "rar: KDF count exceeds decoder maximum")
+        let keys = deriveRarKeys(pwd, e.cryptSalt, e.cryptLg2)
+        var stored: array[12, byte]
+        for i in 0 ..< 12:
+          stored[i] = e.cryptCheck[i]
+        if e.hasCryptCheck and not rarVerifyCheck(stored, keys.checkRaw):
+          raise newException(RarError, "rar: incorrect password")
+        let sp = spanAt(src, fragOff, fragLen)
+        var ct = newSeq[byte](sp.len)
+        if sp.len > 0:
+          copyMem(addr ct[0], sp.p, sp.len)
+        let fullPt = decryptRarBytes(ct, keys.key, e.cryptIv)
+        if fullPt.len < int(e.size):
+          raise newException(RarError, "rar: truncated file data")
+        owned = fullPt[0 ..< int(e.size)]
+        verifyRarIntegrity(owned, cast[uint64](e.size), true, e.hasCrc,
+          e.dataCrc, e.hashType, e.hashData, e.useHashMac, keys.hashKey)
+      else:
+        owned = decodeVolMember(cache, ctx, vols, pwd, idx)
+      done = true
+    openInputString(owned)
+
+proc volSplitStoreOpener(lp: RarVolLogical; packedOwned: string;
+    ctx: ArchiveContext; pwd: string): proc(): Input {.closure.} =
+  ## Factory opener for a reassembled split STORE entry (decrypt when
+  ## encrypted, verify, trim padding).
+  var owned2 = ""
+  var done2 = false
+  result = proc(): Input =
+    if ctx.maxRarUnpackedBytes != 0 and
+        lp.size > ctx.maxRarUnpackedBytes:
+      raise newException(RarError, "rar: unpacked size exceeds cap")
+    var pt = packedOwned
+    if lp.encrypted:
+      if pwd == "":
+        raise newException(RarError, "rar: password required")
+      if lp.cryptVer != 0:
+        raise newException(RarCodecError,
+          "rar: unknown encryption version")
+      let keys = deriveRarKeys(pwd, lp.cryptSalt, lp.cryptLg2)
+      var st: array[12, byte]
+      for i in 0 ..< 12: st[i] = lp.cryptCheck[i]
+      if lp.hasCryptCheck and not rarVerifyCheck(st, keys.checkRaw):
+        raise newException(RarError, "rar: incorrect password")
+      var ct = newSeq[byte](packedOwned.len)
+      if packedOwned.len > 0:
+        copyMem(addr ct[0], unsafeAddr packedOwned[0], packedOwned.len)
+      let full = decryptRarBytes(ct, keys.key, lp.cryptIv)
+      if full.len < int(lp.size):
+        raise newException(RarError, "rar: truncated file data")
+      pt = full[0 ..< int(lp.size)]
+      verifyRarIntegrity(pt, cast[uint64](lp.size), true, lp.hasCrcFinal,
+        lp.dataCrcFinal, lp.hashTypeFinal, lp.hashDataFinal,
+        lp.useHashMacFinal, keys.hashKey)
+    else:
+      if packedOwned.len != int(lp.size):
+        raise newException(RarError, "rar: size mismatch")
+      verifyRarIntegrity(packedOwned, cast[uint64](lp.size), true,
+        lp.hasCrcFinal, lp.dataCrcFinal, lp.hashTypeFinal,
+        lp.hashDataFinal, false, default(array[32, byte]))
+    owned2 = pt
+    done2 = true
+    return openInputString(owned2)
+
+proc volSplitCompressedOpener(cache: VolGroupCache; ctx: ArchiveContext;
+    vols: seq[Input]; pwd: string; idx: int): proc(): Input {.closure.} =
+  ## Factory opener for a reassembled split compressed entry.
+  var owned = ""
+  var done = false
+  result = proc(): Input =
+    if not done:
+      owned = decodeVolMember(cache, ctx, vols, pwd, idx)
+      done = true
+    openInputString(owned)
 
 proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
     volumes: openArray[Input]; handle: FileHandler) =
@@ -3063,13 +3688,38 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
   # Volume Inputs are retained by the caller; volSeq (a copy of the refs)
   # outlives extraction and is safe to capture in openers.
   let volCache = VolGroupCache()
+  let volRegistry = RarLinkRegistry(
+    openers: initTable[string, proc(): Input {.closure.}]())
+  var volSkipDirs: seq[string] = @[]
+  proc deliverVol(fi: FileInfo): bool =
+    ## Volumes twin of extractRar's deliver (SkipAll/SkipDir/
+    ## continueOnError; suppression under skipped dirs happens here so
+    ## fragment reassembly above is unaffected).
+    for sd in volSkipDirs:
+      if fi.nameInArchive == sd or
+          fi.nameInArchive.startsWith(sd & "/"):
+        return true
+    try:
+      {.gcsafe.}:
+        handle(ctx, fi)
+    except SkipAll:
+      return false
+    except SkipDir:
+      if fi.isDir():
+        volSkipDirs.add(fi.nameInArchive)
+    except CatchableError as e:
+      if r.continueOnError and not ctx.cancelled():
+        discard
+      else:
+        raise newException(ArchiveError,
+          "handling file: " & fi.nameInArchive & ": " & e.msg)
+    result = true
   for vi, vinp in volSeq:
     let inp = vinp
     if remaining(inp) < 8:
       raise newException(RarError, "rar: truncated signature")
     let sig = readSpan(inp, 8)
-    if not spanEqual(sig, rar5Magic):
-      raise newException(RarError, "rar: bad signature")
+    checkRarSignature(sig)
     var headerCount = 0
     var expectVolNum = vi # vol 0 has no number, vol>=1 has number volIdx
     while true:
@@ -3104,6 +3754,24 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
         else: crc32Update(0xFFFFFFFF'u32, crcSpan.p, crcSpan.len) xor
           0xFFFFFFFF'u32
       if calc != storedCrc:
+        if r.continueOnError:
+          # Best-effort resync within this volume (see extractRar).
+          try:
+            discard readVint(inp)
+            let hf2 = readVint(inp)
+            if (hf2 and 0x0001) != 0:
+              discard readVint(inp)
+            var ds2: uint64 = 0
+            if (hf2 and 0x0002) != 0:
+              ds2 = readVint(inp)
+            if inputPos(inp) > headerEnd or
+                ds2 > uint64(remaining(inp)):
+              raise newException(RarError, "rar: header crc mismatch")
+            seek(inp, headerEnd)
+            skip(inp, int(ds2))
+            continue
+          except CatchableError:
+            raise newException(RarError, "rar: header crc mismatch")
         raise newException(RarError, "rar: header crc mismatch")
       let htype = readVint(inp)
       let hflags = readVint(inp)
@@ -3181,7 +3849,8 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
           if extraStart < inputPos(inp) or headerEnd < extraStart:
             raise newException(RarError, "rar: bad extra area")
           seek(inp, extraStart)
-          parseExtra(inp, headerEnd, entry)
+          parseExtra(inp, headerEnd, entry, isService)
+          nm = entry.name
           seek(inp, headerEnd)
         else:
           seek(inp, headerEnd)
@@ -3208,8 +3877,8 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             linkTarget: "", open: stringOpener(""))
           ctx.reportProgress(nm, totalLogical, -1, 0)
           inc totalLogical
-          {.gcsafe.}:
-            handle(ctx, fi)
+          if not deliverVol(fi):
+            return
           continue
         if entry.isSymlink:
           if splitBefore or splitAfter:
@@ -3225,8 +3894,29 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             linkTarget: entry.linkTarget, open: stringOpener(""))
           ctx.reportProgress(nm, totalLogical, -1, entry.size)
           inc totalLogical
-          {.gcsafe.}:
-            handle(ctx, fi)
+          if not deliverVol(fi):
+            return
+          continue
+        if entry.isHardlink or entry.isFileCopy:
+          # As single-volume: no data area, content via target opener.
+          if splitBefore or splitAfter:
+            raise newException(RarError, "rar: split link")
+          if dataSize != 0:
+            if dataSize > uint64(remaining(inp)):
+              raise newException(RarError, "rar: truncated link data")
+            skip(inp, int(dataSize))
+          var meta = FileMeta(name: baseNameV(nm), size: entry.size,
+            mode: entry.mode, modTime: entry.modTime, isDir: false,
+            isSymlink: false, isHardlink: entry.isHardlink,
+            isRegular: entry.isFileCopy)
+          let fwdV = linkForwardOpener(volRegistry, entry.linkTarget)
+          let fi = FileInfo(meta: meta, nameInArchive: nm,
+            linkTarget: entry.linkTarget, open: fwdV)
+          volRegistry.openers[nm] = fwdV
+          ctx.reportProgress(nm, totalLogical, -1, entry.size)
+          inc totalLogical
+          if not deliverVol(fi):
+            return
           continue
         # Regular file (possibly split).
         if uint64(remaining(inp)) < dataSize:
@@ -3244,6 +3934,21 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             0xFFFFFFFF'u32
           if got != dcrc:
             raise newException(RarError, "rar: data crc mismatch")
+        if not isLastFrag and entry.hashData.len > 0 and
+            entry.hashType == 0:
+          # Non-final fragments carry a BLAKE2sp of exactly the bytes this
+          # volume stores (ciphertext when encrypted, WinRAR `-htb` sets);
+          # the final fragment's record instead covers the whole member
+          # and is verified on open.
+          if entry.hashData.len != 32:
+            raise newException(RarCodecError,
+              "rar: BLAKE2sp hash record has invalid length")
+          let fh = spanBlake2sp(spanAt(inp, fragOff, fragLen))
+          var fdiff: byte = 0
+          for i in 0 ..< 32:
+            fdiff = fdiff or (fh[i] xor entry.hashData[i])
+          if fdiff != 0:
+            raise newException(RarError, "rar: data hash mismatch")
         if not splitBefore and not splitAfter:
           # Whole file in this volume.
           if hasPending:
@@ -3257,31 +3962,24 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             if fragLen != int(entry.size):
               raise newException(RarError, "rar: size mismatch")
             let e = entry
-            let src = inp
-            let curCtx = ctx
-            proc opener(): Input =
-              if e.hasCrc and fragLen > 0:
-                let sp = spanAt(src, fragOff, fragLen)
-                let got = crc32Update(0xFFFFFFFF'u32, sp.p, sp.len) xor
-                  0xFFFFFFFF'u32
-                if got != e.dataCrc:
-                  raise newException(RarError, "rar: data crc mismatch")
-              openInputView(spanAt(src, fragOff, fragLen), src)
+            let opener = volStoreOpener(e, inp, fragOff, fragLen)
             var meta = FileMeta(name: baseNameV(nm), size: e.size,
               mode: e.mode, modTime: e.modTime, isDir: false,
               isSymlink: false, isRegular: true)
             let fi = FileInfo(meta: meta, nameInArchive: nm,
               linkTarget: "", open: opener)
+            volRegistry.openers[nm] = opener
             ctx.reportProgress(nm, totalLogical, -1, e.size)
             inc totalLogical
-            {.gcsafe.}:
-              handle(ctx, fi)
+            if not deliverVol(fi):
+              return
             skip(inp, fragLen)
           else:
             # Compressed whole file: record group membership (metadata
             # only) and decode lazily via the shared solid cache, exactly
             # like the single-volume path. Unknown methods still list and
-            # fail on open with the accurate error.
+            # fail on open with the accurate error. An encrypted STORE
+            # whole file records nothing and decrypts on open below.
             let methW = compMethod(compInfo)
             if methW != 0:
               let verW = compVersion(compInfo)
@@ -3290,7 +3988,7 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
               let dsW = rarDictSize(compInfo)
               var grpW = volCache.groupId
               if not volCache.hasGroup or not compSolid(compInfo) or
-                  dsW != volCache.groupDict or algo70W != volCache.groupAlgo70:
+                  dsW != volCache.groupDict:
                 inc volCache.groupId
                 grpW = volCache.groupId
                 volCache.hasGroup = true
@@ -3303,7 +4001,8 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
                 compInfo: compInfo, unpacked: cast[uint64](entry.size),
                 unpackedKnown: (fileFlags and 0x0008) == 0,
                 hasCrc: entry.hasCrc, dataCrc: entry.dataCrc,
-                hasBlake: entry.hasBlake, dictSize: dsW, algo70: algo70W,
+                hasBlake: entry.hasBlake, hashType: entry.hashType,
+                hashData: entry.hashData, dictSize: dsW, algo70: algo70W,
                 meth: methW, grp: grpW, encrypted: entry.encrypted,
                 cryptVer: entry.cryptVer, cryptLg2: entry.cryptLg2,
                 cryptSalt: entry.cryptSalt, cryptIv: entry.cryptIv,
@@ -3311,30 +4010,26 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
                 hasCryptCheck: entry.hasCryptCheck,
                 useHashMac: entry.useHashMac,
                 frags: @[RarVolFrag(dataOff: fragOff, dataLen: fragLen,
-                  volIdx: vi, storedCrc: dcrc, hasCrc: hasCrc)]))
-              let e = entry
-              let curCtx = ctx
-              let curIdx = totalLogical
-              let pwd = r.password
-              let vc = volCache
-              let vols = volSeq
-              var owned = ""
-              var done = false
-              proc opener(): Input =
-                if not done:
-                  owned = decodeVolMember(vc, curCtx, vols, pwd, curIdx)
-                  done = true
-                openInputString(owned)
-              var meta = FileMeta(name: baseNameV(nm), size: e.size,
-                mode: e.mode, modTime: e.modTime, isDir: false,
-                isSymlink: false, isRegular: true)
-              let fi = FileInfo(meta: meta, nameInArchive: nm,
-                linkTarget: "", open: opener)
-              ctx.reportProgress(nm, totalLogical, -1, e.size)
-              inc totalLogical
-              {.gcsafe.}:
-                handle(ctx, fi)
-              skip(inp, fragLen)
+                  volIdx: vi, storedCrc: dcrc, hasCrc: hasCrc,
+                  hashType: entry.hashType, hashData: entry.hashData)]))
+            # Delivery is unconditional (compressed members were recorded
+            # above; a meth=0 member here is encrypted STORE — unencrypted
+            # STORE took the zero-copy fast path — and decrypts its span
+            # directly, like the split-STORE opener below).
+            let e = entry
+            let opener = volWholeOpener(e, inp, fragOff, fragLen, methW,
+              volCache, ctx, volSeq, r.password, totalLogical)
+            var meta = FileMeta(name: baseNameV(nm), size: e.size,
+              mode: e.mode, modTime: e.modTime, isDir: false,
+              isSymlink: false, isRegular: true)
+            let fi = FileInfo(meta: meta, nameInArchive: nm,
+              linkTarget: "", open: opener)
+            volRegistry.openers[nm] = opener
+            ctx.reportProgress(nm, totalLogical, -1, e.size)
+            inc totalLogical
+            if not deliverVol(fi):
+              return
+            skip(inp, fragLen)
         else:
           # Split file: accumulate fragments, emit on last part.
           if not splitBefore and splitAfter:
@@ -3346,6 +4041,7 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
               modTime: entry.modTime, mode: entry.mode,
               compInfo: entry.compInfo, fileFlags: fileFlags,
               hasCrcFinal: false, hasBlake: entry.hasBlake,
+              hashTypeFinal: entry.hashType, hashDataFinal: entry.hashData,
               encrypted: entry.encrypted, cryptVer: entry.cryptVer,
               cryptLg2: entry.cryptLg2, cryptSalt: entry.cryptSalt,
               cryptIv: entry.cryptIv, cryptCheck: entry.cryptCheck,
@@ -3359,8 +4055,10 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             if not hasPending:
               raise newException(RarError,
                 "rar: split continuation without start")
-            if pending.name != nm or
-                pending.compInfo != compInfo or
+            # Continuation headers may be renamed (UnRAR tolerates it and
+            # extracts under the first fragment's name); compInfo and the
+            # declared size are the identity that must agree.
+            if pending.compInfo != compInfo or
                 pending.size != entry.size:
               raise newException(RarError, "rar: split header mismatch")
             if pending.encrypted != entry.encrypted:
@@ -3380,12 +4078,15 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
             raise newException(RarCodecError,
               "rar: unpacked size exceeds cap")
           pending.frags.add(RarVolFrag(dataOff: fragOff,
-            dataLen: fragLen, volIdx: vi, storedCrc: dcrc, hasCrc: hasCrc))
+            dataLen: fragLen, volIdx: vi, storedCrc: dcrc, hasCrc: hasCrc,
+            hashType: entry.hashType, hashData: entry.hashData))
           # Remember final-part verification material.
           if isLastFrag:
             pending.hasCrcFinal = hasCrc
             pending.dataCrcFinal = dcrc
             pending.hasBlake = pending.hasBlake or entry.hasBlake
+            pending.hashTypeFinal = entry.hashType
+            pending.hashDataFinal = entry.hashData
             pending.cryptFlagsFinal = entry.cryptFlags
             pending.useHashMacFinal = entry.useHashMac
             pending.hasCryptCheck = entry.hasCryptCheck
@@ -3416,73 +4117,20 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
                 if fg.dataLen > 0:
                   copyMem(addr packed[poff], fsp.p, fg.dataLen)
                 poff += fg.dataLen
+              let opener2 = volSplitStoreOpener(pending, packed, ctx,
+                r.password)
               let lp = pending
               hasPending = false
-              let curCtx2 = ctx
-              let pwd2 = r.password
-              var owned2 = ""
-              var done2 = false
-              # Capture packed by value (owned string, pinned in closure).
-              let packedOwned = packed
-              proc opener2(): Input =
-                if curCtx2.maxRarUnpackedBytes != 0 and
-                    lp.size > curCtx2.maxRarUnpackedBytes:
-                  raise newException(RarError,
-                    "rar: unpacked size exceeds cap")
-                var pt = packedOwned
-                if lp.encrypted:
-                  if pwd2 == "":
-                    raise newException(RarError, "rar: password required")
-                  if lp.cryptVer != 0:
-                    raise newException(RarCodecError,
-                      "rar: unknown encryption version")
-                  let keys = deriveRarKeys(pwd2, lp.cryptSalt, lp.cryptLg2)
-                  var st: array[12, byte]
-                  for i in 0 ..< 12: st[i] = lp.cryptCheck[i]
-                  if lp.hasCryptCheck and
-                      not rarVerifyCheck(st, keys.checkRaw):
-                    raise newException(RarError, "rar: incorrect password")
-                  var ct = newSeq[byte](packedOwned.len)
-                  if packedOwned.len > 0:
-                    copyMem(addr ct[0], unsafeAddr packedOwned[0],
-                      packedOwned.len)
-                  let full = decryptRarBytes(ct, keys.key, lp.cryptIv)
-                  if full.len < int(lp.size):
-                    raise newException(RarError,
-                      "rar: truncated file data")
-                  pt = full[0 ..< int(lp.size)]
-                  if lp.hasCrcFinal and pt.len > 0:
-                    let raw = crc32Update(0xFFFFFFFF'u32,
-                      unsafeAddr pt[0], pt.len) xor 0xFFFFFFFF'u32
-                    let expect =
-                      if lp.useHashMacFinal:
-                        rarHashMacCrc(keys.hashKey, raw)
-                      else: raw
-                    if expect != lp.dataCrcFinal:
-                      raise newException(RarError,
-                        "rar: data crc mismatch")
-                else:
-                  if packedOwned.len != int(lp.size):
-                    raise newException(RarError, "rar: size mismatch")
-                  if lp.hasCrcFinal and packedOwned.len > 0:
-                    let got = crc32Update(0xFFFFFFFF'u32,
-                      unsafeAddr packedOwned[0], packedOwned.len) xor
-                      0xFFFFFFFF'u32
-                    if got != lp.dataCrcFinal:
-                      raise newException(RarError,
-                        "rar: data crc mismatch")
-                owned2 = pt
-                done2 = true
-                return openInputString(owned2)
               var meta = FileMeta(name: baseNameV(lp.name), size: lp.size,
                 mode: lp.mode, modTime: lp.modTime, isDir: false,
                 isSymlink: false, isRegular: true)
               let fi = FileInfo(meta: meta, nameInArchive: lp.name,
                 linkTarget: "", open: opener2)
+              volRegistry.openers[lp.name] = opener2
               ctx.reportProgress(lp.name, totalLogical, -1, lp.size)
               inc totalLogical
-              {.gcsafe.}:
-                handle(ctx, fi)
+              if not deliverVol(fi):
+                return
             else:
               # Compressed split file: record group membership and decode
               # lazily via the shared solid cache (reassembly happens
@@ -3494,7 +4142,7 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
               let dsS = rarDictSize(pending.compInfo)
               var grpS = volCache.groupId
               if not volCache.hasGroup or not compSolid(pending.compInfo) or
-                  dsS != volCache.groupDict or algo70S != volCache.groupAlgo70:
+                  dsS != volCache.groupDict:
                 inc volCache.groupId
                 grpS = volCache.groupId
                 volCache.hasGroup = true
@@ -3509,6 +4157,8 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
                 unpackedKnown: (fileFlags and 0x0008) == 0,
                 hasCrc: pending.hasCrcFinal,
                 dataCrc: pending.dataCrcFinal, hasBlake: pending.hasBlake,
+                hashType: pending.hashTypeFinal,
+                hashData: pending.hashDataFinal,
                 dictSize: dsS, algo70: algo70S, meth: methS, grp: grpS,
                 encrypted: pending.encrypted,
                 cryptVer: pending.cryptVer, cryptLg2: pending.cryptLg2,
@@ -3518,29 +4168,20 @@ proc extractRarVolumes*(r: Rar; ctx: ArchiveContext;
                 useHashMac: pending.useHashMacFinal,
                 frags: pending.frags))
               hasPending = false
-              let curCtx = ctx
-              let curIdx = totalLogical
-              let pwd = r.password
-              let vc = volCache
-              let vols = volSeq
-              var owned = ""
-              var done = false
-              proc opener(): Input =
-                if not done:
-                  owned = decodeVolMember(vc, curCtx, vols, pwd, curIdx)
-                  done = true
-                openInputString(owned)
+              let opener = volSplitCompressedOpener(volCache, ctx, volSeq,
+                r.password, totalLogical)
               var meta = FileMeta(name: baseNameV(pending.name),
                 size: pending.size, mode: pending.mode,
                 modTime: pending.modTime, isDir: false, isSymlink: false,
                 isRegular: true)
               let fi = FileInfo(meta: meta, nameInArchive: pending.name,
                 linkTarget: "", open: opener)
+              volRegistry.openers[pending.name] = opener
               ctx.reportProgress(pending.name, totalLogical, -1,
                 pending.size)
               inc totalLogical
-              {.gcsafe.}:
-                handle(ctx, fi)
+              if not deliverVol(fi):
+                return
       of 5:
         seek(inp, headerEnd)
         if dataSize > 0:

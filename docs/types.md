@@ -54,7 +54,7 @@ CompressionFormat* = enum
 ArchiveFormat* = enum
   afTar = ".tar"
   afZip = ".zip"
-  afRar = ".rar"   # out of scope for this docs pass, see rar-stub.md
+  afRar = ".rar"   # RAR 5.0/7.0, see formats-rar.md
 MediaType* = enum
   mtTar, mtZip, mtRar, mtGz, mtZlib, mtLz4, mtBz2, mtBrotli
 ```

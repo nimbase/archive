@@ -152,8 +152,11 @@ proc archiveFormat*(fmt: ArchiveFormat; ctx: ArchiveContext; dst: Output;
   case fmt
   of afTar: archiveTar(Tar(), ctx, dst, files)
   of afZip: archiveZip(Zip(), ctx, dst, files)
-  of afRar: archiveRar(Rar(), ctx, dst, files)
-  of af7z: archiveSz(Sz(), ctx, dst, files)
+  of afRar: archiveRar(Rar(password: ctx.password), ctx, dst, files)
+  of af7z: archiveSz(Sz(password: ctx.password,
+    meth: if ctx.password.len > 0: 1 else: 0), ctx, dst, files)
+    # meth 1 (LZMA2-solid) is the only encryptable 7z write path; STORE
+    # with a password raises by design in archiveSz.
 
 proc extractFormat*(fmt: ArchiveFormat; ctx: ArchiveContext; inp: Input;
     handle: FileHandler) =
@@ -162,8 +165,8 @@ proc extractFormat*(fmt: ArchiveFormat; ctx: ArchiveContext; inp: Input;
   case fmt
   of afTar: extractTar(Tar(), ctx, inp, handle)
   of afZip: extractZip(Zip(), ctx, inp, handle)
-  of afRar: extractRar(Rar(), ctx, inp, handle)
-  of af7z: extractSz(Sz(), ctx, inp, handle)
+  of afRar: extractRar(Rar(password: ctx.password), ctx, inp, handle)
+  of af7z: extractSz(Sz(password: ctx.password), ctx, inp, handle)
 
 proc archiveTo*(c: CompressedArchive; ctx: ArchiveContext;
     dst: Output; files: seq[FileInfo]; level = 0) =
