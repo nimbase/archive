@@ -11,6 +11,11 @@ import ./io
 import buffalo
 
 type FlateError* = object of CatchableError
+  isTruncated*: bool ## input ended mid-stream (more bytes may follow)
+
+proc truncatedError(msg: string): ref FlateError =
+  result = newException(FlateError, msg)
+  result.isTruncated = true
 
 # ---------- bit reader (LSB-first, pointer based) ----------
 
@@ -25,7 +30,7 @@ proc getBits(br: var BitReader; n: int): int {.inline.} =
   for i in 0 ..< n:
     let p = br.bitPos + i
     if p div 8 >= br.len:
-      raise newException(FlateError, "flate: truncated input")
+      raise truncatedError("flate: truncated input")
     if (cast[ptr UncheckedArray[byte]](br.p)[p div 8] and
         byte(1 shl (p mod 8))) != 0:
       result = result or (1 shl i)
@@ -39,7 +44,7 @@ proc readRawSpan(br: var BitReader; n: int): Span {.inline.} =
   br.alignToByte()
   let start = br.bitPos div 8
   if start + n > br.len:
-    raise newException(FlateError, "flate: truncated stored block")
+    raise truncatedError("flate: truncated stored block")
   result = Span(p: cast[pointer](cast[int](br.p) + start), len: n)
   br.bitPos += n * 8
 
@@ -275,37 +280,73 @@ proc inflateInto*(inp: Input; output: Output) =
     inputPos(inp) * 8, output)
   seek(inp, (endBit + 7) div 8)
 
-# ---------- chunked inflate (sync-flushed streams: SSH packets) ----------
+# ---------- chunked inflate (packet-framed streams: SSH packets) ----------
 
 type InflateStream* = object
-  ## Stateful inflater for streams flushed at chunk boundaries (zlib
-  ## Z_SYNC_FLUSH, as SSH packet compression does): each chunk holds
-  ## whole blocks ending byte-aligned. The decoded history is retained
-  ## as the LZ77 window (capped at 32 KiB + one chunk) so matches may
-  ## reference earlier chunks. Feed chunks with `inflateChunk`.
+  ## Stateful inflater for a continuous DEFLATE stream delivered in
+  ## arbitrary chunks (e.g. SSH packet compression, where the peer
+  ## flushes per packet with Z_PARTIAL_FLUSH and chunks may end
+  ## mid-block / mid-byte). Compressed bytes accumulate in `acc`;
+  ## blocks decode only when complete — an incomplete trailing block
+  ## rolls back and retries whole on the next chunk, so no mid-block
+  ## decoder state is kept. Decoded history is retained as the LZ77
+  ## window (capped at 32 KiB + one chunk).
+  acc: seq[byte]
+  bitPos: int       ## absolute bit offset of the next block in `acc`
   window: Output
+  finished: bool    ## BFINAL block consumed
 
 proc openInflateStream*(s: var InflateStream) =
   ## Start a fresh chunked-inflate stream.
   s.window = newOutput(65536)
+  s.acc = @[]
+  s.bitPos = 0
+  s.finished = false
 
 proc inflateChunk*(s: var InflateStream; data: openArray[byte]): seq[byte] =
-  ## Decode one sync-flushed chunk; returns the newly decoded bytes.
-  ## The chunk must end at a block boundary (sync flush); a final block
-  ## (BFINAL) ends decoding of the chunk early. Raises FlateError on
-  ## corruption or a truncated/misaligned chunk.
+  ## Feed the next chunk; returns bytes newly decoded from it (possibly
+  ## fewer than the chunk logically carries when it ends mid-block —
+  ## the remainder arrives with a later chunk). Raises FlateError on
+  ## corruption; truncation is *not* an error (see above).
   if s.window == nil:
     s.openInflateStream()
-  if data.len == 0:
-    return @[]
-  var br = BitReader(p: unsafeAddr data[0], len: data.len, bitPos: 0)
+  if s.finished and data.len > 0:
+    raise newException(FlateError, "flate: data after final block")
+  if data.len > 0:
+    let off = s.acc.len
+    s.acc.setLen(off + data.len)
+    copyMem(addr s.acc[off], unsafeAddr data[0], data.len)
   let before = s.window.len
-  while br.bitPos < br.len * 8:
-    if br.len * 8 - br.bitPos < 3:
-      raise newException(FlateError,
-        "flate: chunk does not end at a block boundary")
-    if decodeOneBlock(br, s.window):
-      break
+  if s.acc.len > 0 and not s.finished:
+    var br = BitReader(p: unsafeAddr s.acc[0], len: s.acc.len,
+                       bitPos: s.bitPos)
+    while true:
+      let blockStart = br.bitPos
+      let winStart = s.window.len
+      var isFinal = false
+      try:
+        isFinal = decodeOneBlock(br, s.window)
+      except FlateError as e:
+        if not e.isTruncated:
+          raise
+        # Incomplete trailing block: roll back and wait for more data.
+        br.bitPos = blockStart
+        s.window.len = winStart
+        break
+      s.bitPos = br.bitPos
+      if isFinal:
+        s.finished = true
+        break
+    # Compact consumed bytes once the prefix is large (keeps `acc`
+    # bounded on long streams); bitPos is byte-relative after the drop.
+    let wholeBytes = s.bitPos div 8
+    if wholeBytes > 65536:
+      let keep = s.acc.len - wholeBytes
+      if keep > 0:
+        moveMem(unsafeAddr s.acc[0],
+          unsafeAddr s.acc[wholeBytes], keep)
+      s.acc.setLen(keep)
+      s.bitPos -= wholeBytes * 8
   let produced = s.window.len - before
   result = newSeq[byte](produced)
   if produced > 0:
