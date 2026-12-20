@@ -159,6 +159,19 @@ proc resetBounded*(dst: Output, maxCap = MaxScratchCap) =
     dst.buf = ""
     # Next ensureCap reallocates on demand, bounded by actual use.
 
+proc dropFront*(dst: Output; n: int) =
+  ## Discard the first `n` used bytes (memmove down), keeping capacity.
+  ## For sliding-window reuse (e.g. an inflater's 32 KiB history).
+  if n <= 0 or dst.len == 0:
+    return
+  if n >= dst.len:
+    dst.len = 0
+    return
+  let keep = dst.len - n
+  moveMem(unsafeAddr dst.buf[0],
+    cast[pointer](cast[int](unsafeAddr dst.buf[0]) + n), keep)
+  dst.len = keep
+
 proc outputCap*(dst: Output): int =
   ## Current buffer capacity (bytes retained for reuse).
   dst.buf.len

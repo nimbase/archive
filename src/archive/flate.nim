@@ -235,26 +235,30 @@ proc readDynamicTables(br: var BitReader): tuple[lit, dist: HuffDec] =
       initHuffDec(lens[hlit ..< total])
   (lit, dist)
 
+proc decodeOneBlock(br: var BitReader; output: Output): bool =
+  ## Decode one block; returns its BFINAL flag.
+  result = getBits(br, 1) == 1
+  let btype = getBits(br, 2)
+  case btype
+  of 0: # stored: zero-copy straight into output
+    br.alignToByte()
+    let length = getBits(br, 16)
+    let inv = getBits(br, 16)
+    if (length xor 0xFFFF) != inv:
+      raise newException(FlateError, "flate: stored length mismatch")
+    putSpan(output, readRawSpan(br, length))
+  of 1: # fixed Huffman
+    decodeBlock(br, fixedLitDec(), fixedDistDec(), output)
+  of 2: # dynamic Huffman
+    let (lit, dist) = readDynamicTables(br)
+    decodeBlock(br, lit, dist, output)
+  else:
+    raise newException(FlateError, "flate: reserved block type")
+
 proc inflateBlocks(br: var BitReader; output: Output) =
   var done = false
   while not done:
-    done = getBits(br, 1) == 1
-    let btype = getBits(br, 2)
-    case btype
-    of 0: # stored: zero-copy straight into output
-      br.alignToByte()
-      let length = getBits(br, 16)
-      let inv = getBits(br, 16)
-      if (length xor 0xFFFF) != inv:
-        raise newException(FlateError, "flate: stored length mismatch")
-      putSpan(output, readRawSpan(br, length))
-    of 1: # fixed Huffman
-      decodeBlock(br, fixedLitDec(), fixedDistDec(), output)
-    of 2: # dynamic Huffman
-      let (lit, dist) = readDynamicTables(br)
-      decodeBlock(br, lit, dist, output)
-    else:
-      raise newException(FlateError, "flate: reserved block type")
+    done = decodeOneBlock(br, output)
 
 proc inflateStreamPtr*(base: pointer; totalLen, startBit: int;
     output: Output): int =
@@ -270,6 +274,46 @@ proc inflateInto*(inp: Input; output: Output) =
   let endBit = inflateStreamPtr(basePointer(inp), inputLen(inp),
     inputPos(inp) * 8, output)
   seek(inp, (endBit + 7) div 8)
+
+# ---------- chunked inflate (sync-flushed streams: SSH packets) ----------
+
+type InflateStream* = object
+  ## Stateful inflater for streams flushed at chunk boundaries (zlib
+  ## Z_SYNC_FLUSH, as SSH packet compression does): each chunk holds
+  ## whole blocks ending byte-aligned. The decoded history is retained
+  ## as the LZ77 window (capped at 32 KiB + one chunk) so matches may
+  ## reference earlier chunks. Feed chunks with `inflateChunk`.
+  window: Output
+
+proc openInflateStream*(s: var InflateStream) =
+  ## Start a fresh chunked-inflate stream.
+  s.window = newOutput(65536)
+
+proc inflateChunk*(s: var InflateStream; data: openArray[byte]): seq[byte] =
+  ## Decode one sync-flushed chunk; returns the newly decoded bytes.
+  ## The chunk must end at a block boundary (sync flush); a final block
+  ## (BFINAL) ends decoding of the chunk early. Raises FlateError on
+  ## corruption or a truncated/misaligned chunk.
+  if s.window == nil:
+    s.openInflateStream()
+  if data.len == 0:
+    return @[]
+  var br = BitReader(p: unsafeAddr data[0], len: data.len, bitPos: 0)
+  let before = s.window.len
+  while br.bitPos < br.len * 8:
+    if br.len * 8 - br.bitPos < 3:
+      raise newException(FlateError,
+        "flate: chunk does not end at a block boundary")
+    if decodeOneBlock(br, s.window):
+      break
+  let produced = s.window.len - before
+  result = newSeq[byte](produced)
+  if produced > 0:
+    let ob = outputBytes(s.window)
+    copyMem(addr result[0],
+      cast[pointer](cast[int](ob.p) + before), produced)
+  if s.window.len > 65536:
+    dropFront(s.window, s.window.len - 32768)
 
 proc inflateIntoFile*(inp: Input; f: File; scratch: Output):
     tuple[bytes: int, crc: uint32] =
@@ -1451,6 +1495,21 @@ proc finishDeflate*(s: var DeflateStream) =
   let (ecode, elen) = s.flc[256]
   s.bw.writeBits(ecode, elen)
   s.bw.flushBits()
+
+proc flushDeflate*(s: var DeflateStream) =
+  ## Sync flush (zlib Z_SYNC_FLUSH semantics): terminate the current
+  ## block sequence with an empty stored block and align to a byte
+  ## boundary, so a streaming inflater can decode everything written
+  ## so far and resume cleanly at the next chunk. Call after
+  ## `writeDeflate` (which ends at a block boundary). The stream stays
+  ## open; `finishDeflate` still closes it later.
+  s.bw.writeBits(0, 1) # BFINAL = 0
+  s.bw.writeBits(0, 2) # BTYPE = 00 (stored)
+  s.bw.flushBits()     # align to byte boundary
+  putByte(s.bw.dst, 0)     # LEN = 0 (LE)
+  putByte(s.bw.dst, 0)
+  putByte(s.bw.dst, 0xFF)  # NLEN = ~LEN (LE)
+  putByte(s.bw.dst, 0xFF)
 
 proc deflateFixed*(data: string): string =
   ## Convenience: compress to a fresh string.

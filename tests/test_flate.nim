@@ -157,3 +157,49 @@ suite "flate":
     check((repEnc[0].ord and 1) == 0)
     check(repEnc.len < rep.len div 2)
     check(inflateAll(repEnc) == rep)
+
+suite "flate streaming (sync-flushed chunks)":
+  proc hxb(s: string): seq[byte] =
+    proc hv(c: char): int =
+      if c in '0'..'9': ord(c) - ord('0')
+      elif c in 'A'..'F': ord(c) - ord('A') + 10
+      else: ord(c) - ord('a') + 10
+    result = newSeq[byte](s.len div 2)
+    for i in 0 ..< result.len:
+      result[i] = byte(hv(s[2*i]) * 16 + hv(s[2*i+1]))
+
+  test "inflateChunk decodes zlib sync-flush chunks with cross-chunk refs":
+    # Fixture: CPython zlib raw streams flushed with Z_SYNC_FLUSH after
+    # each chunk (the SSH packet-compression pattern), final chunk ends
+    # the stream. Matches in chunks 2/3 reference the retained window.
+    let c1 = "hello world ".repeat(100)
+    var c2 = "hello ssh world ".repeat(80)
+    for i in 0 ..< 256: c2.add(chr(i))
+    for i in 0 ..< 256: c2.add(chr(i))
+    for i in 0 ..< 256: c2.add(chr(i))
+    for i in 0 ..< 256: c2.add(chr(i))
+    let c3 = "hello world hello ssh world ".repeat(200)
+    var s: InflateStream
+    s.openInflateStream()
+    check cast[string](s.inflateChunk(hxb("CA48CDC9C95728CF2FCA4951C818658FB247D9A3EC41CC06000000FFFF"))) == c1
+    check cast[string](s.inflateChunk(hxb("82B08B8B3346F9A3FC51FE287F84F1191899985958D9D83938B9B87978F9F8050485844544C5C42524A5A46564E5E4151495945554D5D43534B5B47574F5F40D0C8D8C4D4CCDCC2D2CADAC6D6CEDEC1D1C9D9C5D5CDDDC3D3CBDBC7D7CFDFC030283824342C3C22322A3A26362E3E2131293925352D3D23332B3B27372F3F20B0A8B8A4B4ACBCA2B2AABAA6B6AEBEA1B1A9B9A5B5ADBDA3B3ABBBA7B7AFBFA274C9C3479CAD469D367CC9C357BCEDC79F3172C5CB478C9D265CB57AC5CB57ACDDA75EB376CDCB479CBD66DDB77ECDCB57BCFDE7DFB0F1C3C74F8C8D163C74F9C3C75FACCD973E72F5CBC74F9CAD56BD76FDCBC75FBCEDD7BF71F3C7CF4F8C9D367CF5FBC7CF5FACDDB77EF3F7CFCF4F9CBD76FDF7FFCFCF5FBCFDF7FFF47FD3FEAFF91EC7F00000000FFFF"))) == c2
+    check cast[string](s.inflateChunk(hxb("ECD62101000000C3A0FEAD1F61F6024D01FA428C31C618638C31C618638C31C61E6D000000FFFF"))) == c3
+    check s.inflateChunk(hxb("0300")).len == 0
+
+  test "DeflateStream sync-flush round trips through InflateStream":
+    let chunks = ["alpha beta gamma ".repeat(40), "alpha beta delta ".repeat(40),
+                  "x".repeat(5000)]
+    var comp: DeflateStream
+    var dec: InflateStream
+    dec.openInflateStream()
+    let outBuf = newOutput(1 shl 16)
+    comp.openDeflateStream(outBuf)
+    for chunk in chunks:
+      reset(outBuf)
+      comp.writeDeflate(cast[seq[byte]](chunk))
+      comp.flushDeflate()
+      let wire = cast[seq[byte]](take(outBuf))
+      check cast[string](dec.inflateChunk(wire)) == chunk
+    reset(outBuf)
+    comp.finishDeflate()
+    check dec.inflateChunk(cast[seq[byte]](take(outBuf))).len == 0
