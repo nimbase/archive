@@ -37,10 +37,11 @@ type GzipStream* = object
 proc openGzipStream*(s: var GzipStream; output: Output; level = 6) =
   ## Start a new gzip member into `output`, writing the 10-byte header.
   ## Reuses the deflate tables when the object was opened before.
+  let lvl = if level <= 0: 6 elif level > 9: 9 else: level
   if not deflateTablesReady(s.defl):
-    openDeflateStream(s.defl, output)
+    openDeflateStream(s.defl, output, lvl)
   else:
-    resetDeflateStream(s.defl, output)
+    resetDeflateStream(s.defl, output, lvl)
   s.output = output
   s.crc = 0xFFFFFFFF'u32
   s.isize = 0
@@ -91,7 +92,7 @@ proc gzipCompressInto*(inp: Input; output: Output; level = 6) =
     output.writeByte(char(0)) # MTIME
   output.writeByte(char(xflByte(level)))
   output.writeByte(char(3)) # OS = Unix
-  deflateInto(inp, output)
+  deflateInto(inp, output, level)
   for i in 0 ..< 4: # CRC32 LE
     output.writeByte(char((crc shr (8 * i)) and 0xFF))
   for i in 0 ..< 4: # ISIZE LE
@@ -102,11 +103,23 @@ proc gzipCompress*(data: string; level = 6): string =
   let inp = openInputString(data)
   let dst = newOutput(data.len div 2 + 32)
   gzipCompressInto(inp, dst, level)
-  take(dst)
+  takeOwned(dst)
 
 proc gzipDecompressInto*(inp: Input; output: Output; multistream = true) =
   ## Decompress members at the cursor into `output`, advancing past
   ## each trailer. Raises GzipError on any corruption.
+  # Capacity hint from the final member's ISIZE trailer (exact for
+  # single-member input, the common case): pre-sizing avoids repeated
+  # doubling copies while inflating. Capped so a trailing-data or
+  # multi-member stream cannot force a huge speculative allocation;
+  # the buffer still grows normally past the hint when needed.
+  if remaining(inp) >= 18 and inputLen(inp) >= 4:
+    let tail = spanAt(inp, inputLen(inp) - 4, 4)
+    let hb = cast[ptr UncheckedArray[byte]](tail.p)
+    let hint = hb[0].uint32 or (hb[1].uint32 shl 8) or
+      (hb[2].uint32 shl 16) or (hb[3].uint32 shl 24)
+    if hint > 0 and hint <= 32 * 1024 * 1024'u32:
+      ensureFixedCap(output, output.len + hint.int)
   var members = 0
   while true:
     if remaining(inp) < 18:
@@ -184,7 +197,7 @@ proc gzipDecompress*(data: string; multistream = true): string =
   let inp = openInputString(data)
   let dst = newOutput()
   gzipDecompressInto(inp, dst, multistream)
-  take(dst)
+  takeOwned(dst)
 
 proc gzipDecompressFile*(srcPath, dstPath: string; multistream = true) =
   ## Streaming file-to-file decompress with bounded memory: 64KB input

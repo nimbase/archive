@@ -86,7 +86,7 @@ proc zlibCompressInto*(inp: Input; dst: Output; level = 6) =
   let (cmf, flg) = zlibHeaderForLevel(level)
   dst.writeByte(char(cmf))
   dst.writeByte(char(flg))
-  deflateInto(inp, dst)
+  deflateInto(inp, dst, level)
   for i in countdown(3, 0): # ADLER32 BE
     dst.writeByte(char((adler shr (8 * i)) and 0xFF))
 
@@ -95,7 +95,7 @@ proc zlibCompress*(data: string; level = 6): string =
   let inp = openInputString(data)
   let dst = newOutput(data.len div 2 + 16)
   zlibCompressInto(inp, dst, level)
-  take(dst)
+  takeOwned(dst)
 
 proc zlibDecompressInto*(inp: Input; dst: Output) =
   ## Decompress one zlib member at the cursor into `dst`, advancing
@@ -138,7 +138,7 @@ proc zlibDecompress*(data: string): string =
   let inp = openInputString(data)
   let dst = newOutput()
   zlibDecompressInto(inp, dst)
-  take(dst)
+  takeOwned(dst)
 
 proc adlerUpdateNimcall(crc: uint32, p: pointer, len: int): uint32 {.nimcall.} =
   ## Exact-signature wrapper so the generic file inflate can take it as
