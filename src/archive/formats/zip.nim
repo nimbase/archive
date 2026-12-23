@@ -17,6 +17,9 @@ type Zip* = object
   selectiveCompression*: bool
   compression*: int ## zip method; 8=deflate default, 0=store
   continueOnError*: bool
+  workers*: int ## parallel compression workers for writes; 0 (default)
+                ## = sequential. >1 requires `--threads:on` and retains
+                ## compressed bodies in memory until the write phase.
 
 const zipSigs = ["PK\x03\x04", "PK\x05\x06", "PK\x07\x08"]
 
@@ -124,7 +127,7 @@ proc archiveZip*(z: Zip; ctx: ArchiveContext; dst: Output;
       raise newException(ArchiveError,
         "file " & f.nameInArchive & ": " & e.msg)
   try:
-    writeZip(entries, dst)
+    writeZip(entries, dst, z.workers)
   except CatchableError as e:
     raise newException(ArchiveError, "zip create: " & e.msg)
 
@@ -213,7 +216,7 @@ proc insertZip*(z: Zip; ctx: ArchiveContext; inp: Input; dst: Output;
   for _, e in byName:
     entries.add(e)
   try:
-    writeZip(entries, dst)
+    writeZip(entries, dst, z.workers)
   except CatchableError as e:
     raise newException(ArchiveError, "zip rewrite: " & e.msg)
 

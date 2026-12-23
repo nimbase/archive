@@ -411,8 +411,190 @@ type ZipCentral = object
   isDir: bool
   localOff: int
 
-proc writeZip*(entries: openArray[ZipEntry]; dst: Output) =
+proc writeZipDirectory(dst: Output; centrals: seq[ZipCentral]; count: int) =
+  ## Central directory + EOCD trailer (shared by sequential and
+  ## parallel writers; offsets come from the sequential write phase).
+  let cdStart = dst.len
+  for c in centrals:
+    put32(dst, centralDirSig)
+    put16(dst, (3 shl 8) or 20) # made by Unix, v2.0
+    put16(dst, if c.meth == methodDeflate: versionDeflate else: versionStore)
+    put16(dst, flagUtf8)
+    put16(dst, c.meth)
+    put16(dst, c.dosTime)
+    put16(dst, c.dosDate)
+    put32(dst, c.crc)
+    put32(dst, c.compLen.uint32)
+    put32(dst, c.uncompLen.uint32)
+    put16(dst, c.name.len)
+    put16(dst, 0) # extra
+    put16(dst, 0) # comment
+    put16(dst, 0) # disk
+    put16(dst, 0) # int attr
+    let extAttr = ((c.mode and 0o777777) shl 16) or (if c.isDir: 0x10 else: 0)
+    put32(dst, extAttr.uint32)
+    put32(dst, c.localOff.uint32)
+    dst.writeStr(c.name)
+  let cdSize = dst.len - cdStart
+  put32(dst, eocdSig)
+  put16(dst, 0)
+  put16(dst, 0)
+  put16(dst, count)
+  put16(dst, count)
+  put32(dst, cdSize.uint32)
+  put32(dst, cdStart.uint32)
+  put16(dst, 0)
+
+
+
+type ZipPrepared = object
+  ## Per-entry preparation result for the parallel writer: header
+  ## fields plus the body to write verbatim in the sequential write
+  ## phase (deflated bytes owned in `body`, or a borrowed stored span
+  ## retained via `keep`/`dataKeep`).
+  name: string
+  meth: int
+  crc: uint32
+  compLen, uncompLen: int
+  dosDate, dosTime: int
+  mode: int
+  isDir: bool
+  body: string
+  src: Span
+  keep: RootRef
+  dataKeep: string
+
+proc prepareZipEntry(e: ZipEntry; scratch: Output): ZipPrepared =
+  ## Materialize one entry and compress it into `scratch` (reused by
+  ## the caller across entries), mirroring writeZip's per-entry logic
+  ## exactly so parallel output is byte-identical to sequential.
+  let isDir = e.isDir or e.name.endsWith("/")
+  var name = e.name
+  if isDir and not name.endsWith("/"):
+    name.add('/')
+  var ee = materializeEntry(e)
+  let src: Span =
+    if ee.data.len > 0:
+      Span(p: unsafeAddr ee.data[0], len: ee.data.len)
+    else:
+      ee.raw
+  let useStore = e.store or isDir or src.len == 0 or e.isSymlink
+  result.name = name
+  result.isDir = isDir
+  result.keep = e.keep
+  result.dataKeep = ee.data
+  if not useStore:
+    reset(scratch)
+    let sub = openInputView(src, e.keep)
+    deflateInto(sub, scratch)
+    result.body = take(scratch)
+    result.compLen = result.body.len
+    result.crc = (if src.len == 0: 0'u32
+      else: crc32Update(0xFFFFFFFF'u32, src.p, src.len) xor 0xFFFFFFFF'u32)
+    result.meth = methodDeflate
+  else:
+    result.src = src
+    result.compLen = src.len
+    result.meth = methodStore
+    if src.len > 0:
+      result.crc = crc32Update(0xFFFFFFFF'u32, src.p, src.len) xor
+        0xFFFFFFFF'u32
+  result.uncompLen = if isDir: 0 else: src.len
+  let (dd, dt) = timeToDos(e.modTime)
+  result.dosDate = dd
+  result.dosTime = dt
+  result.mode =
+    if e.mode != 0: e.mode
+    elif isDir: 0o755
+    else: 0o644
+
+when compileOption("threads"):
+  type ZipParCtx = object
+    entries: ptr UncheckedArray[ZipEntry]
+    count: int
+    prepared: seq[ZipPrepared]
+    errs: seq[string]
+    firsts: seq[int]
+    step: int
+
+  type ZipParArg = object
+    base: ptr ZipParCtx
+    idx: int
+
+  proc zipParWorker(arg: ptr ZipParArg) {.thread.} =
+    var scratch = newOutput(65536)
+    let base = arg.base
+    var i = base.firsts[arg.idx]
+    while i < base.count:
+      try:
+        base.prepared[i] = prepareZipEntry(base.entries[i], scratch)
+      except CatchableError as e:
+        base.errs[i] = e.msg
+      i += base.step
+
+  proc writeZipParallel(entries: openArray[ZipEntry]; dst: Output;
+      workers: int) =
+    ## Parallel per-entry compression (workers stride over entries,
+    ## each reusing one deflate scratch), then the usual sequential
+    ## write phase -- output bytes identical to sequential writeZip.
+    ## Memory: compressed bodies are retained until the write phase
+    ## (sum of compressed sizes), the trade for parallel speedup.
+    let count = entries.len
+    var ctx = ZipParCtx(
+      entries: cast[ptr UncheckedArray[ZipEntry]](unsafeAddr entries[0]),
+      count: count, step: workers)
+    ctx.prepared.setLen(count)
+    ctx.errs.setLen(count)
+    ctx.firsts.setLen(workers)
+    for w in 0 ..< workers:
+      ctx.firsts[w] = w
+    var args = newSeq[ZipParArg](workers)
+    for w in 0 ..< workers:
+      args[w] = ZipParArg(base: addr ctx, idx: w)
+    var threads = newSeq[Thread[ptr ZipParArg]](workers)
+    for w in 0 ..< workers:
+      createThread(threads[w], zipParWorker, addr args[w])
+    for th in threads.mitems:
+      joinThread(th)
+    for i in 0 ..< count:
+      if ctx.errs[i].len > 0:
+        raise newException(ZipError, ctx.errs[i])
+    var centrals: seq[ZipCentral] = @[]
+    for pp in ctx.prepared:
+      centrals.add(ZipCentral(name: pp.name, meth: pp.meth, crc: pp.crc,
+        compLen: pp.compLen, uncompLen: pp.uncompLen,
+        dosDate: pp.dosDate, dosTime: pp.dosTime, mode: pp.mode,
+        isDir: pp.isDir, localOff: dst.len))
+      put32(dst, fileHeaderSig)
+      put16(dst, if pp.meth == methodDeflate: versionDeflate
+        else: versionStore)
+      put16(dst, flagUtf8)
+      put16(dst, pp.meth)
+      put16(dst, pp.dosTime)
+      put16(dst, pp.dosDate)
+      put32(dst, pp.crc)
+      put32(dst, pp.compLen.uint32)
+      put32(dst, pp.uncompLen.uint32)
+      put16(dst, pp.name.len)
+      put16(dst, 0) # extra
+      dst.writeStr(pp.name)
+      if pp.meth == methodStore:
+        if pp.src.len > 0:
+          dst.writeBytes(pp.src.p, pp.src.len)
+      elif pp.body.len > 0:
+        dst.writeBytes(unsafeAddr pp.body[0], pp.body.len)
+    writeZipDirectory(dst, centrals, count)
+
+proc writeZip*(entries: openArray[ZipEntry]; dst: Output; workers = 0) =
   ## Build a zip archive straight into `dst` (reusable buffer).
+  ## With `workers > 1` (and `--threads:on`), entry compression runs
+  ## in parallel and the write phase stays sequential, producing
+  ## byte-identical output; compressed bodies are retained in memory
+  ## until written. Otherwise fully streaming, one entry at a time.
+  if workers > 1 and entries.len > 1:
+    when compileOption("threads"):
+      writeZipParallel(entries, dst, min(workers, entries.len))
+      return
   var centrals: seq[ZipCentral] = @[]
   let scratch = newOutput(65536) # reused deflate buffer
   for e in entries:
@@ -476,33 +658,4 @@ proc writeZip*(entries: openArray[ZipEntry]; dst: Output) =
       let ob = outputBytes(scratch)
       if ob.len > 0:
         dst.writeBytes(ob.p, ob.len)
-  let cdStart = dst.len
-  for c in centrals:
-    put32(dst, centralDirSig)
-    put16(dst, (3 shl 8) or 20) # made by Unix, v2.0
-    put16(dst, if c.meth == methodDeflate: versionDeflate else: versionStore)
-    put16(dst, flagUtf8)
-    put16(dst, c.meth)
-    put16(dst, c.dosTime)
-    put16(dst, c.dosDate)
-    put32(dst, c.crc)
-    put32(dst, c.compLen.uint32)
-    put32(dst, c.uncompLen.uint32)
-    put16(dst, c.name.len)
-    put16(dst, 0) # extra
-    put16(dst, 0) # comment
-    put16(dst, 0) # disk
-    put16(dst, 0) # int attr
-    let extAttr = ((c.mode and 0o777777) shl 16) or (if c.isDir: 0x10 else: 0)
-    put32(dst, extAttr.uint32)
-    put32(dst, c.localOff.uint32)
-    dst.writeStr(c.name)
-  let cdSize = dst.len - cdStart
-  put32(dst, eocdSig)
-  put16(dst, 0)
-  put16(dst, 0)
-  put16(dst, entries.len)
-  put16(dst, entries.len)
-  put32(dst, cdSize.uint32)
-  put32(dst, cdStart.uint32)
-  put16(dst, 0)
+  writeZipDirectory(dst, centrals, entries.len)

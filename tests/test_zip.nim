@@ -1,4 +1,5 @@
 import std/[unittest, tables, strutils]
+from std/times import fromUnix
 import buffalo
 from std/os import getTempDir, joinPath, removeDir, removeFile
 import archive
@@ -241,3 +242,23 @@ suite "zip":
     try: removeFile(src) except OSError: discard
     try: removeFile(dstA) except OSError: discard
     try: removeFile(dstB) except OSError: discard
+
+  test "parallel writeZip is byte-identical to sequential":
+    var entries: seq[ZipEntry] = @[]
+    for i in 0 ..< 60:
+      let d = if i mod 3 == 0: "x".repeat(5000 + i)
+              else: "file " & $i & " content. ".repeat(200)
+      entries.add(ZipEntry(name: "d/f" & $i & ".txt", data: d,
+        modTime: fromUnix(1_700_000_000), mode: 0o644))
+    let seqOut = newOutput()
+    writeZip(entries, seqOut, 0)
+    let parOut = newOutput()
+    writeZip(entries, parOut, 4)
+    check(take(parOut) == take(seqOut))
+    # And the parallel archive round-trips through the reader.
+    let mem = newOutput()
+    writeZip(entries, mem, 4)
+    let reader = openZip(toInput(mem))
+    check(reader.files.len == entries.len)
+    for i, e in reader.files:
+      check(readAll(entryContent(e)) == entries[i].data)
