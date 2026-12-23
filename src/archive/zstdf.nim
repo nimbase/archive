@@ -226,12 +226,13 @@ proc fwdBits*(br: var FwdBr; n: int): uint64 =
   if n < 0 or n > 32 or br.pos + n > br.len * 8:
     raise newException(ZstdError, "zstd: truncated bitstream")
   let b = cast[ptr UncheckedArray[byte]](br.base)
+  let startByte = br.pos div 8
+  let off = br.pos mod 8
   var v = 0'u64
-  for i in 0 ..< n:
-    let p = br.pos + i
-    v = v or (((b[p shr 3] shr (p and 7)) and 1).uint64 shl i)
+  for i in 0 ..< (off + n + 7) div 8:
+    v = v or (b[startByte + i].uint64 shl (8 * i))
   br.pos += n
-  v
+  (v shr off) and ((1'u64 shl n) - 1)
 
 proc fwdBytesUsed*(br: FwdBr): int {.inline.} =
   (br.pos + 7) div 8
@@ -243,53 +244,80 @@ proc fwdBytesUsed*(br: FwdBr): int {.inline.} =
 # inverts the encoder's LSB-first packing and yields LE values.
 
 type RevBr* = object
+  ## Reverse bit reader with a left-aligned accumulator: the next
+  ## stream bit (from the top) is acc's MSB; `pos` counts bits not yet
+  ## loaded into `acc`, so total remaining = pos + accBits.
   base: pointer
-  pos: int ## unread bits remaining; valid range is [0, pos)
+  pos: int
+  acc: uint64
+  accBits: int
 
 proc initRevBr*(p: pointer; len: int): RevBr {.inline.} =
-  RevBr(base: p, pos: len * 8)
+  RevBr(base: p, pos: len * 8, acc: 0, accBits: 0)
 
 proc revRemain*(br: RevBr): int {.inline.} =
-  br.pos
+  br.pos + br.accBits
 
 proc revBitAt(br: RevBr; idx: int): int {.inline.} =
   let b = cast[ptr UncheckedArray[byte]](br.base)
   ((b[idx shr 3] shr (idx and 7)) and 1).int
 
-proc revBits*(br: var RevBr; n: int): uint64 =
-  if n == 0:
-    return 0
-  if n < 0 or n > 32 or br.pos < n:
-    raise newException(ZstdError, "zstd: truncated bitstream")
-  var v = 0'u64
-  for _ in 0 ..< n:
-    dec br.pos
-    v = (v shl 1) or revBitAt(br, br.pos).uint64
-  v
+proc revRefill(br: var RevBr) {.inline.} =
+  ## Load whole/partial bytes from the top (highest indices) into the
+  ## low end of the left-aligned accumulator, preserving MSB-first
+  ## order (highest stream index first).
+  let b = cast[ptr UncheckedArray[byte]](br.base)
+  while br.accBits <= 56 and br.pos > 0:
+    let byteIdx = (br.pos - 1) div 8
+    let k = br.pos - byteIdx * 8 # 1..8 bits in the topmost byte
+    # The topmost k stream bits live in the byte's low k bits
+    # (bit positions 0..k-1); descending order makes bit k-1 first.
+    let chunk = b[byteIdx].uint64 and ((1'u64 shl k) - 1)
+    br.acc = br.acc or (chunk shl (64 - br.accBits - k))
+    br.accBits += k
+    br.pos -= k
 
-proc revPeek(br: RevBr; n: int): uint64 =
+proc revPeek(br: var RevBr; n: int): uint64 {.inline.} =
   if n == 0:
     return 0
-  if n < 0 or n > 32 or br.pos < n:
+  if n < 0 or n > 32:
     raise newException(ZstdError, "zstd: truncated bitstream")
-  var v = 0'u64
-  for i in 0 ..< n:
-    v = (v shl 1) or revBitAt(br, br.pos - 1 - i).uint64
-  v
+  if br.accBits < n:
+    br.revRefill()
+  if br.accBits < n:
+    raise newException(ZstdError, "zstd: truncated bitstream")
+  br.acc shr (64 - n)
+
+proc revBits*(br: var RevBr; n: int): uint64 {.inline.} =
+  if n == 0:
+    return 0
+  if n < 0 or n > 32:
+    raise newException(ZstdError, "zstd: truncated bitstream")
+  if br.accBits < n:
+    br.revRefill()
+  if br.accBits < n:
+    raise newException(ZstdError, "zstd: truncated bitstream")
+  result = br.acc shr (64 - n)
+  br.acc = br.acc shl n
+  br.accBits -= n
 
 proc revSkip(br: var RevBr; n: int) {.inline.} =
-  if n < 0 or br.pos < n:
+  if n < 0 or revRemain(br) < n:
     raise newException(ZstdError, "zstd: truncated bitstream")
-  br.pos -= n
+  if n == 0:
+    return
+  if br.accBits < n:
+    br.revRefill()
+  br.acc = br.acc shl n
+  br.accBits -= n
 
 proc revSkipPad*(br: var RevBr) =
   ## Skip 0-7 zero pad bits plus the terminating 1-bit at stream end.
   var zeros = 0
   while true:
-    if br.pos <= 0:
+    if revRemain(br) <= 0:
       raise newException(ZstdError, "zstd: corrupt bitstream padding")
-    dec br.pos
-    if revBitAt(br, br.pos) == 1:
+    if revBits(br, 1) == 1:
       break
     inc zeros
     if zeros > 7:
@@ -448,25 +476,42 @@ proc bwBits*(bw: var FwdBw; v: uint64; n: int) =
     return
   bw.acc = bw.acc or ((v and ((1'u64 shl n) - 1)) shl bw.nbits)
   bw.nbits += n
-  while bw.nbits >= 8:
-    bw.dst.writeByte(char(bw.acc and 0xFF))
-    bw.acc = bw.acc shr 8
-    bw.nbits -= 8
+  while bw.nbits >= 32:
+    var outBytes {.noinit.}: array[4, byte]
+    for i in 0 ..< 4:
+      outBytes[i] = byte((bw.acc shr (8 * i)) and 0xFF)
+    bw.dst.writeBytes(unsafeAddr outBytes[0], 4)
+    bw.acc = bw.acc shr 32
+    bw.nbits -= 32
 
 proc bwFlushEnd*(bw: var FwdBw) =
   ## Terminating 1-bit plus zero pad to the byte boundary.
   bwBits(bw, 1, 1)
-  if bw.nbits > 0:
+  while bw.nbits > 0:
     bw.dst.writeByte(char(bw.acc and 0xFF))
-    bw.acc = 0
-    bw.nbits = 0
+    bw.acc = bw.acc shr 8
+    bw.nbits -= 8
+  bw.acc = 0
 
 proc fseEncodeSym*(enc: FseEncSym; st: var int; sym: int; bw: var FwdBw) =
-  ## Encode one symbol, updating the running state.
+  ## Encode one symbol, updating the running state. Rows are sorted
+  ## by base and partition the state range, so binary search finds
+  ## the covering row (largest base <= st) in O(log n).
   if sym < 0 or enc.rows.len == 0:
     raise newException(ZstdError, "zstd: cannot encode symbol")
-  for e in enc.rows:
-    if st >= e.base and st < e.base + (1 shl e.nb):
+  var lo = 0
+  var hi = enc.rows.len - 1
+  var found = -1
+  while lo <= hi:
+    let mid = (lo + hi) div 2
+    if enc.rows[mid].base <= st:
+      found = mid
+      lo = mid + 1
+    else:
+      hi = mid - 1
+  if found >= 0:
+    let e = enc.rows[found]
+    if st < e.base + (1 shl e.nb):
       bwBits(bw, (st - e.base).uint64, e.nb)
       st = e.row
       return
@@ -556,10 +601,14 @@ proc fseDistBytesUsed*(br: FwdBr): int {.inline.} =
 proc bwAlignByte*(bw: var FwdBw) =
   ## Flush a partial byte (zero-padded), no endmark. Used between
   ## byte-aligned FSE distribution descriptions.
+  while bw.nbits >= 8:
+    bw.dst.writeByte(char(bw.acc and 0xFF))
+    bw.acc = bw.acc shr 8
+    bw.nbits -= 8
   if bw.nbits > 0:
     bw.dst.writeByte(char(bw.acc and 0xFF))
-    bw.acc = 0
-    bw.nbits = 0
+  bw.acc = 0
+  bw.nbits = 0
 
 proc normalizeFseCounts*(counts: openArray[int]; log: int): seq[int] =
   ## Normalize symbol counts to probabilities summing to 1<<log.
@@ -1306,7 +1355,7 @@ proc sinkBytes(s: var ZstdSink; p: pointer; n: int) =
   s.total += n.int64
   s.wrote += n.int64
 
-proc copyProduced(s: ZstdSink; scratch: Output; srcVirt: int64; n: int) =
+proc copyProduced(s: ZstdSink; scratch: Output; srcVirt: int64; n: int) {.inline.} =
   ## Copy n already-produced bytes starting at virtual position
   ## `srcVirt` (0 = dictionary start) into scratch. Regions are
   ## dictionary content, retained frame history, then block scratch.
@@ -1617,7 +1666,7 @@ proc seqSym(d: SeqDec): int {.inline.} =
   if d.isRle: d.sym
   else: d.tab.rows[d.state].sym
 
-proc seqUpdate(d: var SeqDec; br: var RevBr) =
+proc seqUpdate(d: var SeqDec; br: var RevBr) {.inline.} =
   if d.isRle:
     return
   let r = d.tab.rows[d.state]
@@ -2014,6 +2063,38 @@ proc zstdDecompressInto*(inp: Input; dst: Output;
   ## ZstdError on corruption.
   if remaining(inp) == 0:
     return
+  # Capacity hint from the first frame's declared content size (when
+  # present): pre-sizing avoids doubling regrowth during decode.
+  # Best-effort only -- any shortfall just falls back to growth, and
+  # the hint is capped so a lying header cannot force a huge alloc.
+  block:
+    let avail = remaining(inp)
+    if avail >= 9:
+      let s = peek(inp, min(avail, 18))
+      let b = cast[ptr UncheckedArray[byte]](s.p)
+      if (b[0].uint32 or (b[1].uint32 shl 8) or (b[2].uint32 shl 16) or
+          (b[3].uint32 shl 24)) == zstdMagic.uint32:
+        let fhd = b[4].int
+        let fcsFlag = (fhd shr 6) and 3
+        let single = ((fhd shr 5) and 1) == 1
+        let didFlag = fhd and 3
+        var off = 5
+        if not single:
+          inc off # window descriptor
+        off += [0, 1, 2, 4][didFlag]
+        let fcsSize =
+          if fcsFlag == 0: (if single: 1 else: 0)
+          elif fcsFlag == 1: 2
+          elif fcsFlag == 2: 4
+          else: 8
+        if fcsSize > 0 and off + fcsSize <= spanLen(s):
+          var hint = 0'u64
+          for i in 0 ..< fcsSize:
+            hint = hint or (b[off + i].uint64 shl (8 * i))
+          if fcsFlag == 1:
+            hint += 256
+          if hint > 0 and hint <= 64 * 1024 * 1024'u64:
+            ensureFixedCap(dst, dst.len + hint.int)
   let parsed = parseZstdDictionary(dict)
   let preLl = buildFseTable(llDefaultDist, 6)
   let preMl = buildFseTable(mlDefaultDist, 6)
@@ -2052,7 +2133,7 @@ proc zstdDecompress*(data: string;
   let inp = openInputString(data)
   let dst = newOutput()
   zstdDecompressInto(inp, dst, maxWindow, maxOut, dict)
-  take(dst)
+  takeOwned(dst)
 
 proc zstdDecompressFile*(srcPath, dstPath: string;
     maxWindow = zstdMaxWindowDefault; maxOut = zstdMaxOutDefault;
@@ -2130,10 +2211,49 @@ proc zstdWindowForLevel(level: int): tuple[window: int; desc: byte] =
   let eff = base + (base shr 3) * man
   (eff, byte(((wl - 10) shl 3) or man))
 
+proc zload64At(b: ptr UncheckedArray[byte]; pos: int): uint64 {.inline.} =
+  when defined(amd64) or defined(arm64):
+    result = cast[ptr uint64](cast[pointer](cast[int](b) + pos))[]
+  else:
+    for i in 0 ..< 8:
+      result = result or (b[pos + i].uint64 shl (8 * i))
+
+proc zload32At(b: ptr UncheckedArray[byte]; pos: int): uint32 {.inline.} =
+  when defined(amd64) or defined(arm64):
+    result = cast[ptr uint32](cast[pointer](cast[int](b) + pos))[]
+  else:
+    for i in 0 ..< 4:
+      result = result or (b[pos + i].uint32 shl (8 * i))
+
+when defined(gcc) or defined(clang):
+  proc zctzll(x: uint64): cint {.importc: "__builtin_ctzll", header: "<stdint.h>".}
+else:
+  proc zctzll(x: uint64): cint =
+    var v = x
+    result = 0
+    while (v and 1'u64) == 0:
+      v = v shr 1
+      inc result
+
+proc zmatchLen(b: ptr UncheckedArray[byte]; cand, p, maxLen: int): int
+    {.inline.} =
+  ## Common-prefix length of b[cand..] and b[p..], capped at maxLen:
+  ## word-at-a-time compare, first differing word via xor + ctz.
+  var ln = 0
+  while ln + 8 <= maxLen:
+    let x = zload64At(b, cand + ln) xor zload64At(b, p + ln)
+    if x != 0:
+      return ln + (zctzll(x).int div 8)
+    ln += 8
+  while ln < maxLen and b[cand + ln] == b[p + ln]:
+    inc ln
+  ln
+
+{.push checks: off.}
+
 proc zstdHash4(p: pointer; pos: int): int {.inline.} =
   let b = cast[ptr UncheckedArray[byte]](p)
-  let v = b[pos].uint32 or (b[pos + 1].uint32 shl 8) or
-    (b[pos + 2].uint32 shl 16) or (b[pos + 3].uint32 shl 24)
+  let v = zload32At(b, pos)
   ((v * 2654435761'u32) shr (32 - 15)).int
 
 type ZstdMatch = object
@@ -2148,35 +2268,42 @@ type ZstdSeq = object
 
 proc findMatches(base: pointer; totalLen, start, stop, window: int;
     lazy: bool; depth: int; litBits256: int;
-    heads: var openArray[int]; prevs: var openArray[int32]): seq[ZstdMatch] =
+    heads: var openArray[int32]; prevs: var openArray[int32];
+    matches: var seq[ZstdMatch]) =
   ## Greedy (or cost-aware lazy) LZ parse over [start, stop) with
   ## hash-chain candidate search (chain depth by level), matching
   ## into [max(0,start-window), start). A match is taken only when
   ## its estimated gain over literals is positive: literals cost
   ## roughly `litBits256`/256 bits per byte, a sequence costs roughly
   ## 12 bits plus the offset extra bits.
-  result = @[]
+  matches.setLen(0)
   let b = cast[ptr UncheckedArray[byte]](base)
   template insertPos(p: int) =
     if p + 4 <= totalLen:
       let hh = zstdHash4(base, p)
-      prevs[p] = heads[hh].int32
-      heads[hh] = p
-  template search(p: int; c: var int; L: var int) =
+      prevs[p] = heads[hh]
+      heads[hh] = p.int32
+  template search(p: int; c: var int; L: var int; budget: int) =
     L = 0
     c = -1
     if p + 4 <= totalLen:
-      var cand = heads[zstdHash4(base, p)]
-      var tries = depth
+      var cand = heads[zstdHash4(base, p)].int
+      var tries = budget
+      let maxLen = stop - p
       while cand >= 0 and tries > 0 and p - cand <= window:
-        var ln = 0
-        while p + ln < stop and b[cand + ln] == b[p + ln]:
-          inc ln
-        if ln > L:
-          L = ln
-          c = cand
-          if L >= stop - p or L >= 2048:
-            break
+        # Cheap rejects (all necessary conditions for beating L):
+        # byte at offset L must match, and for L >= 4 the first 4
+        # bytes and the 4 bytes ending at L must match. Bounds:
+        # cand+L < stop and p+L < stop hold when L < maxLen.
+        if L < maxLen and (L == 0 or b[cand + L] == b[p + L]) and
+            (L < 4 or (zload32At(b, cand) == zload32At(b, p) and
+              zload32At(b, cand + L - 3) == zload32At(b, p + L - 3))):
+          let ln = zmatchLen(b, cand, p, maxLen)
+          if ln > L:
+            L = ln
+            c = cand
+            if L >= stop - p or L >= 2048:
+              break
         cand = prevs[cand].int
         dec tries
   template gain256(mLen, off: int): int =
@@ -2185,26 +2312,41 @@ proc findMatches(base: pointer; totalLen, start, stop, window: int;
   var cand = 0
   var mLen = 0
   while i < stop:
-    search(i, cand, mLen)
+    search(i, cand, mLen, depth)
     insertPos(i)
     if mLen >= 3:
       let g1 = gain256(mLen, i - cand)
       if lazy and i + 1 < stop:
         var cand2 = -1
         var l2 = 0
-        search(i + 1, cand2, l2)
+        # Lookahead only needs to beat the current gain: shrunk
+        # budget (libdeflate-style) keeps lazy levels linear-ish.
+        search(i + 1, cand2, l2, max(4, depth div 4))
         if l2 >= 3 and gain256(l2, i + 1 - cand2) > g1:
           inc i
           continue
       if g1 > 0:
-        result.add(ZstdMatch(mPos: i, mLen: mLen, off: i - cand))
-        for p in (i + 1) ..< (i + mLen):
-          insertPos(p)
+        matches.add(ZstdMatch(mPos: i, mLen: mLen, off: i - cand))
+        # Insert inside the match: short matches fully (their inner
+        # positions are the useful future match starts); long matches
+        # only head + last two (the source positions are already
+        # indexed, and future starts deep inside a long match are
+        # rare) -- same thinning as the DEFLATE tokenizer.
+        if mLen <= 64:
+          for p in (i + 1) ..< (i + mLen):
+            insertPos(p)
+        else:
+          for p in (i + 1) ..< (i + 33):
+            insertPos(p)
+          insertPos(i + mLen - 2)
+          insertPos(i + mLen - 1)
         i += mLen
         continue
     inc i
 
-proc llCodeFor(L: int): tuple[code, extra, base: int] =
+{.pop.}
+
+proc llCodeForSlow(L: int): tuple[code, extra, base: int] =
   for c in countdown(35, 0):
     if L >= llBase[c]:
       let top = llBase[c] + (1 shl llBits[c]) - 1
@@ -2212,13 +2354,40 @@ proc llCodeFor(L: int): tuple[code, extra, base: int] =
         return (c, L - llBase[c], llBase[c])
   raise newException(ZstdError, "zstd: literals length too large")
 
-proc mlCodeFor(M: int): tuple[code, extra, base: int] =
+proc mlCodeForSlow(M: int): tuple[code, extra, base: int] =
   for c in countdown(52, 0):
     if M >= mlBase[c]:
       let top = mlBase[c] + (1 shl mlBits[c]) - 1
       if M <= top:
         return (c, M - mlBase[c], mlBase[c])
   raise newException(ZstdError, "zstd: match length too large")
+
+proc buildLlCodeTable(): array[8192, tuple[code, extra, base: int]] =
+  for L in 0 ..< result.len:
+    result[L] = llCodeForSlow(L)
+
+proc buildMlCodeTable(): array[4099, tuple[code, extra, base: int]] =
+  for M in 0 ..< result.len:
+    result[M] = mlCodeForSlow(max(M, 3))
+
+const
+  llCodeTable = buildLlCodeTable()
+  mlCodeTable = buildMlCodeTable()
+
+proc llCodeFor(L: int): tuple[code, extra, base: int] {.inline.} =
+  ## O(1) table lookup for the litLen range splitBlocks emits
+  ## (<= 8191); linear scan fallback for larger values.
+  if L >= 0 and L < llCodeTable.len:
+    llCodeTable[L]
+  else:
+    llCodeForSlow(L)
+
+proc mlCodeFor(M: int): tuple[code, extra, base: int] {.inline.} =
+  ## O(1) table lookup for match pieces (<= 4098); scan fallback.
+  if M >= 3 and M < mlCodeTable.len:
+    mlCodeTable[M]
+  else:
+    mlCodeForSlow(M)
 
 proc writeNumSeq(dst: Output; n: int) =
   if n < 128:
@@ -2251,22 +2420,30 @@ type ZstdBlock = object
   len: int
   seqs: seq[ZstdSeq]  # valid when kind == zbkComp
 
-proc splitBlocks(base: pointer; totalLen, window: int; lazy: bool;
-    depth: int; heads: var openArray[int];
-    prevs: var openArray[int32]; dataStart: int): seq[ZstdBlock] =
-  ## Partition the input into raw/RLE/compressed blocks honoring the
+iterator splitBlocks(base: pointer; totalLen, window: int; lazy: bool;
+    depth: int; heads: var openArray[int32];
+    prevs: var openArray[int32]; dataStart: int): (ZstdBlock, bool) =
+  ## Yield blocks (with isLast flag) one at a time, honoring the
   ## sequence limits (litLen <= 8191, match pieces <= 4098) and the
-  ## frame block maximum (min(window, 128KB)).
+  ## frame block maximum (min(window, 128KB)), so the caller can
+  ## encode each block immediately and the token buffers (`found`,
+  ## `curSeqs`) are reused across the whole frame instead of
+  ## materializing every block's sequences up front. The yielded
+  ## block's `seqs` aliases the iterator's reused buffer: consume it
+  ## synchronously before advancing the iterator.
   ## `base[0 ..< dataStart]` is dictionary prefix available for
   ## matching but is not emitted.
-  result = @[]
   let maxChunk = min(zstdBlockTarget, min(window, zstdBlockMax))
   if dataStart > 0:
     for p in 0 ..< dataStart:
       if p + 4 <= totalLen:
         let hh = zstdHash4(base, p)
-        prevs[p] = heads[hh].int32
-        heads[hh] = p
+        prevs[p] = heads[hh]
+        heads[hh] = p.int32
+  var found: seq[ZstdMatch] = @[]
+    ## Reused across chunks: findMatches refills it in place.
+  var curSeqs: seq[ZstdSeq] = @[]
+    ## Reused across blocks: yielded blocks alias this buffer.
   var pos = dataStart
   while pos < totalLen:
     let chunkEnd = min(pos + maxChunk, totalLen)
@@ -2283,27 +2460,27 @@ proc splitBlocks(base: pointer; totalLen, window: int; lazy: bool;
         bits += counts[s] * clens[s]
       if chunkEnd > pos:
         litBits256 = bits * 256 div (chunkEnd - pos)
-    let found = findMatches(base, totalLen, pos, chunkEnd, window, lazy,
-      depth, litBits256, heads, prevs)
+    findMatches(base, totalLen, pos, chunkEnd, window, lazy,
+      depth, litBits256, heads, prevs, found)
     var bs = pos
     var cur = pos
-    var curSeqs: seq[ZstdSeq] = @[]
+    curSeqs.setLen(0)
     for m in found:
       if m.mPos - cur > 8191:
         # Incompressible gap: flush pending sequences, store the gap raw.
         if curSeqs.len > 0:
-          result.add(ZstdBlock(kind: zbkComp, start: bs,
-            len: cur - bs, seqs: curSeqs))
-          curSeqs = @[]
+          yield (ZstdBlock(kind: zbkComp, start: bs,
+            len: cur - bs, seqs: curSeqs), false)
+          curSeqs.setLen(0)
         let uni = isUniformBlock(base, cur, m.mPos - cur)
         if uni.u:
-          result.add(ZstdBlock(kind: zbkRle, start: cur,
-            len: m.mPos - cur))
+          yield (ZstdBlock(kind: zbkRle, start: cur,
+            len: m.mPos - cur), false)
         else:
           # Literals-only compressed block (Huffman or raw fallback
           # inside the block encoder decides the cheaper form).
-          result.add(ZstdBlock(kind: zbkComp, start: cur,
-            len: m.mPos - cur, seqs: @[]))
+          yield (ZstdBlock(kind: zbkComp, start: cur,
+            len: m.mPos - cur, seqs: @[]), false)
         bs = m.mPos
         cur = m.mPos
       var mLen = m.mLen
@@ -2316,21 +2493,22 @@ proc splitBlocks(base: pointer; totalLen, window: int; lazy: bool;
         first = false
       cur = m.mPos + m.mLen
       if cur - bs >= maxChunk and cur < chunkEnd:
-        result.add(ZstdBlock(kind: zbkComp, start: bs, len: cur - bs,
-          seqs: curSeqs))
-        curSeqs = @[]
+        yield (ZstdBlock(kind: zbkComp, start: bs, len: cur - bs,
+          seqs: curSeqs), false)
+        curSeqs.setLen(0)
         bs = cur
+    let isLastChunk = chunkEnd >= totalLen
     if curSeqs.len == 0:
       let uni = isUniformBlock(base, bs, chunkEnd - bs)
       if uni.u:
-        result.add(ZstdBlock(kind: zbkRle, start: bs,
-          len: chunkEnd - bs))
+        yield (ZstdBlock(kind: zbkRle, start: bs,
+          len: chunkEnd - bs), isLastChunk)
       else:
-        result.add(ZstdBlock(kind: zbkComp, start: bs,
-          len: chunkEnd - bs, seqs: @[]))
+        yield (ZstdBlock(kind: zbkComp, start: bs,
+          len: chunkEnd - bs, seqs: @[]), isLastChunk)
     else:
-      result.add(ZstdBlock(kind: zbkComp, start: bs, len: chunkEnd - bs,
-        seqs: curSeqs))
+      yield (ZstdBlock(kind: zbkComp, start: bs, len: chunkEnd - bs,
+        seqs: curSeqs), isLastChunk)
     pos = chunkEnd
 
 type EncSeq = object
@@ -2340,11 +2518,14 @@ type EncSeq = object
   offCode, offExtra: int
   usedRep: int ## -1 normal, -2 rep0-1 special, else 0/1/2
 
-proc planSeqs(seqs: seq[ZstdSeq]; reps: var array[3, int]): seq[EncSeq] =
+proc planSeqs(seqs: seq[ZstdSeq]; reps: var array[3, int];
+    buf: var seq[EncSeq]) =
   ## Forward pass: codes, extras, and repeat-slot evolution.
   ## `reps` carries the frame's repeat-offset state in and out
   ## (initial values come from the dictionary or {1,4,8}).
-  result = newSeq[EncSeq](seqs.len)
+  ## `buf` is caller-owned scratch reused across blocks (capacity
+  ## retained; length reset to seqs.len here).
+  buf.setLen(seqs.len)
   for i, s in seqs:
     var e: EncSeq
     e.litLen = s.litLen
@@ -2408,7 +2589,7 @@ proc planSeqs(seqs: seq[ZstdSeq]; reps: var array[3, int]): seq[EncSeq] =
       reps[0] = reps[2]
       reps[1] = r0
       reps[2] = r1
-    result[i] = e
+    buf[i] = e
 
 proc scaledLog2x256(x: int): int {.inline.} =
   ## floor(256 * log2(x)) linear approximation; mode-choice only.
@@ -2687,6 +2868,9 @@ type EncFrameState = object
   storedLl, storedMl, storedOf: SeqChoice
   hasLl, hasMl, hasOf: bool
   reps: array[3, int]
+  planBuf: seq[EncSeq] ## reused across blocks
+  litTmp: Output       ## reused literal staging (reset per block)
+  bodyTmp: Output      ## reused block body staging (reset per block)
 
 proc encStateFromDict(dict: ZstdDictionary): EncFrameState =
   ## Initial encoder frame state from a (possibly empty) dictionary.
@@ -2733,15 +2917,20 @@ proc encodeBlockInto(base: pointer; blk: ZstdBlock; dst: Output;
   # Compressed: gather literals, plan sequences, encode to temp first
   # for the raw-fallback comparison.
   var blkReps = fs.reps
-  let enc = planSeqs(blk.seqs, blkReps)
+  planSeqs(blk.seqs, blkReps, fs.planBuf)
+  let enc = fs.planBuf
   var litTotal = 0
   var matchBytes = 0
   for e in enc:
     litTotal += e.litLen
     matchBytes += e.mLen
   let trailing = blk.len - litTotal - matchBytes
-  # Gather literal runs into a temp buffer.
-  let litTmp = newOutput(max(litTotal + trailing, 1))
+  # Gather literal runs into the reused staging buffer.
+  if fs.litTmp == nil:
+    fs.litTmp = newOutput(max(litTotal + trailing, 1))
+  else:
+    reset(fs.litTmp)
+  let litTmp = fs.litTmp
   var lp = blk.start
   for e in enc:
     if e.litLen > 0:
@@ -2750,7 +2939,11 @@ proc encodeBlockInto(base: pointer; blk: ZstdBlock; dst: Output;
   if trailing > 0:
     writeBytes(litTmp, cast[pointer](cast[int](base) + lp), trailing)
   # Literals section: cheapest of RLE/Huffman/treeless/raw.
-  let body = newOutput(blk.len + 32)
+  if fs.bodyTmp == nil:
+    fs.bodyTmp = newOutput(blk.len + 32)
+  else:
+    reset(fs.bodyTmp)
+  let body = fs.bodyTmp
   let regen = litTotal + trailing
   var litRes: tuple[kind: int; lens: seq[int]; codes: seq[int]] =
     (0, @[], @[])
@@ -2946,22 +3139,20 @@ proc zstdCompressInto*(inp: Input; dst: Output; level = 0; dict = "") =
   else:
     if workLen > int32.high:
       raise newException(ZstdError, "zstd: input too large")
-    var heads = newSeq[int](1 shl 15)
+    var heads = newSeq[int32](1 shl 15)
     for i in 0 ..< heads.len:
       heads[i] = -1
     var prevs = newSeq[int32](workLen)
     let depth =
       if lvl <= 2: 8
       elif lvl <= 5: 32
-      elif lvl <= 9: 128
+      elif lvl <= 9: 64
       else: 512
-    let blocks = splitBlocks(workBase, workLen, window, lazy, depth,
-      heads, prevs, dataStart)
     var encState = encStateFromDict(parsed)
-    for bi, blk in blocks:
+    for (blk, isLast) in splitBlocks(workBase, workLen, window, lazy,
+        depth, heads, prevs, dataStart):
       encodeBlockInto(workBase, blk, dst,
-        preLl, preMl, preOf, encLl, encMl, encOff, encState,
-        bi == blocks.high)
+        preLl, preMl, preOf, encLl, encMl, encOff, encState, isLast)
   # Content checksum (low 32 bits, LE).
   let cksum =
     if total == 0: xxh64(nil, 0)
@@ -2974,7 +3165,7 @@ proc zstdCompress*(data: string; level = 0; dict = ""): string =
   let inp = openInputString(data)
   let dst = newOutput(data.len div 8 + 32)
   zstdCompressInto(inp, dst, level, dict)
-  take(dst)
+  takeOwned(dst)
 
 # __APPEND6__
 
