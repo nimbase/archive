@@ -39,15 +39,24 @@ proc isAsciiPrintable(data: openArray[byte]): bool =
     return false
   true
 
+const emptyBytes: array[0, byte] = []
+
+template spanOpenArray(s: Span): openArray[byte] =
+  ## Borrowed byte view over a span (zero copies; the span's parent
+  ## Input/Output outlives the call). Template because Nim procs
+  ## cannot return openArray; call sites pass it straight through.
+  if s.len == 0:
+    emptyBytes.toOpenArray(0, -1)
+  else:
+    toOpenArray(cast[ptr UncheckedArray[byte]](s.p), 0, s.len - 1)
+
 proc isValidBrotliStream*(prefix: Span): bool =
   ## Port of Go isValidBrotliStream: trial-decode up to 1KB.
   if spanLen(prefix) == 0:
     return false
   let n = min(spanLen(prefix), 1024)
-  var raw = newSeq[byte](n)
-  copyMem(addr raw[0], prefix.p, n)
   var dec = initDecoder()
-  dec.feed(raw)
+  dec.feed(spanOpenArray(Span(p: prefix.p, len: n)))
   var output: seq[byte] = @[]
   let res = dec.decodeSome(output, 1024)
   if res == Error:
@@ -89,42 +98,43 @@ proc matchBrotli*(filename: string; inp: Input): MatchResult =
       result.byStream = true
 
 proc brotliDecompressInto*(inp: Input; dst: Output) =
-  ## One-shot decode into the reusable buffer (input copied once into
-  ## nbrotli's buffer; output written directly into `dst`).
+  ## One-shot decode into the reusable buffer. Input is borrowed
+  ## zero-copy from the Input span (nbrotli's borrowed decoder);
+  ## decoded bytes land in a scratch seq and transfer into `dst`'s
+  ## reserve window with one copy -- no input copy, no intermediate
+  ## string, no byte-loop conversions.
   let n = remaining(inp)
   if n == 0:
     return
   let s = readSpan(inp, n)
-  var raw = newSeq[byte](s.len)
-  copyMem(addr raw[0], s.p, s.len)
-  let plain =
-    try: nbrotli.decompress(raw)
-    except BrotliError as e:
-      raise newException(ArchiveError,
-        "brotli decompress error " & $e.code & ": " & e.msg)
-    except CatchableError as e:
-      raise newException(ArchiveError, "brotli decompress: " & e.msg)
+  var plain: seq[byte] = @[]
+  try:
+    discard nbrotli.decompressInto(spanOpenArray(s), plain)
+  except BrotliError as e:
+    raise newException(ArchiveError,
+      "brotli decompress error " & $e.code & ": " & e.msg)
+  except CatchableError as e:
+    raise newException(ArchiveError, "brotli decompress: " & e.msg)
   if plain.len > 0:
     let w = reserve(dst, plain.len)
     copyMem(w, unsafeAddr plain[0], plain.len)
     advance(dst, plain.len)
 
 proc brotliCompressInto*(inp: Input; dst: Output; wbits = 16) =
-  ## Store-encode into the reusable buffer.
+  ## Store-encode into the reusable buffer. Input borrowed zero-copy;
+  ## encoded bytes transfer from the scratch seq into `dst` with one
+  ## copy (no input seq copy, no intermediate string conversion).
   let n = remaining(inp)
-  var raw = newSeq[byte](n)
-  if n > 0:
-    let s = readSpan(inp, n)
-    copyMem(addr raw[0], s.p, s.len)
-  let enc =
-    try: compressStore(raw, wbits)
-    except CatchableError as e:
-      raise newException(ArchiveError, "brotli compress: " & e.msg)
+  let s = readSpan(inp, n)
+  var enc: seq[byte] = @[]
+  try:
+    discard nbrotli.compressStoreInto(spanOpenArray(s), enc, wbits)
+  except CatchableError as e:
+    raise newException(ArchiveError, "brotli compress: " & e.msg)
   if enc.len > 0:
-    var tmp = newString(enc.len)
-    for i, b in enc:
-      tmp[i] = char(b)
-    dst.writeStr(tmp)
+    let w = reserve(dst, enc.len)
+    copyMem(w, unsafeAddr enc[0], enc.len)
+    advance(dst, enc.len)
 
 proc openBrotliReader*(inp: Input): Input =
   ## One-shot decode into a fresh buffer.
