@@ -9,7 +9,8 @@
 
 import std/[options, strutils]
 from std/os import createDir, joinPath, parentDir, isAbsolute, createSymlink,
-  DirSep, removeFile, createHardlink
+  DirSep, removeFile, createHardlink, getTempDir, getFileSize, `/`
+from std/times import epochTime
 import buffalo
 import nimcypher/utils as ncUtils
 import ./archive/types
@@ -33,21 +34,30 @@ proc compress*(fmt: CompressionFormat; data: string; level = 0): string =
   ## One-shot compress to a fresh string.
   let dst = newOutput(data.len div 2 + 32)
   compressInto(fmt, openInputString(data), dst, level)
-  take(dst)
+  takeOwned(dst)
 
 proc decompress*(fmt: CompressionFormat; data: string): string =
   ## One-shot decompress to a fresh string.
   let dst = newOutput()
   decompressInto(fmt, openInputString(data), dst)
-  take(dst)
+  takeOwned(dst)
 
 proc compressFile*(fmt: CompressionFormat; srcPath, dstPath: string; level = 0) =
-  ## Compress a file to a path (memory-mapped input, zero-copy reads).
+  ## Compress a file to a path (memory-mapped input, zero-copy reads;
+  ## compressed output streams straight to the destination file via a
+  ## sink Output -- bounded memory on both sides, no whole-output
+  ## buffer or take() copy).
   let inp = openInputFile(srcPath)
   try:
-    let dst = newOutput()
-    compressInto(fmt, inp, dst, level)
-    writeFile(dstPath, take(dst))
+    var f: File
+    if not open(f, dstPath, fmWrite):
+      raise newException(ArchiveError, "cannot open for writing: " & dstPath)
+    try:
+      let dst = newSinkOutput(f)
+      compressInto(fmt, inp, dst, level)
+      flushSink(dst)
+    finally:
+      close(f)
   finally:
     close(inp)
 
@@ -70,12 +80,26 @@ proc archiveData*(archival: ArchiveFormat; files: seq[FileInfo];
       compression: compression.get).archiveTo(ctx, dst, files)
   else:
     archiveFormat(archival, ctx, dst, files)
-  take(dst)
+  takeOwned(dst)
 
 proc archiveFile*(archival: ArchiveFormat; files: seq[FileInfo]; path: string;
     ctx = ArchiveContext(); compression = none(CompressionFormat)) =
-  ## Archive a file list straight to a path.
-  writeFile(path, archiveData(archival, files, ctx, compression))
+  ## Archive a file list straight to a path (streams through a sink
+  ## Output: bounded staging memory regardless of archive size; entry
+  ## bodies are copied mmap->file in chunks, never materialized whole).
+  var f: File
+  if not open(f, path, fmWrite):
+    raise newException(ArchiveError, "cannot open for writing: " & path)
+  try:
+    let dst = newSinkOutput(f)
+    if compression.isSome:
+      CompressedArchive(archival: archival,
+        compression: compression.get).archiveTo(ctx, dst, files)
+    else:
+      archiveFormat(archival, ctx, dst, files)
+    flushSink(dst)
+  finally:
+    close(f)
 
 proc archiveDir*(archival: ArchiveFormat; srcDir, dstPath: string;
     rootInArchive = ""; ctx = ArchiveContext();
@@ -147,7 +171,7 @@ proc encryptArchive*(archival: ArchiveFormat; files: seq[FileInfo];
   EncryptedArchive(archival: archival,
     compression: compression).archiveTo(ctx, dst, files, key, level,
     chunkSize)
-  take(dst)
+  takeOwned(dst)
 
 proc encryptArchive*(archival: ArchiveFormat; files: seq[FileInfo];
     password: string; ctx = ArchiveContext();
@@ -158,7 +182,7 @@ proc encryptArchive*(archival: ArchiveFormat; files: seq[FileInfo];
   EncryptedArchive(archival: archival,
     compression: compression).archiveTo(ctx, dst, files, password, level,
     chunkSize)
-  take(dst)
+  takeOwned(dst)
 
 proc decryptExtract*(inp: Input; key: ncUtils.Key32; ctx: ArchiveContext;
     handle: FileHandler) =
@@ -457,6 +481,26 @@ proc extractFile*(path, outPath: string; ctx: ArchiveContext) =
       extractRarVolumesToDir(vols, outPath, ctx)
       return
     extractRarToDirStreaming(Rar(password: ctx.password), path, outPath, ctx)
+    return
+  if res.archival.isSome and res.compression.isSome and
+      getFileSize(path) > 16 * 1024 * 1024:
+    # Bounded-memory path for large compressed archives: stream the
+    # decompression to a temp file, then extract from the mapped
+    # temp (plain-format fast paths apply recursively). The generic
+    # handler below would hold the whole decompressed archive in RAM.
+    # The whole branch is per-call state (no globals); the gcsafe
+    # block keeps extractFile thread-callable (c.f. progress callback).
+    {.gcsafe.}:
+      let tmpPath = getTempDir() / ("archive_spill_" &
+        $int64(epochTime() * 1e9) & $res.archival.get)
+      try:
+        decompressFileInto(res.compression.get, path, tmpPath)
+        extractFile(tmpPath, outPath, ctx)
+      finally:
+        try:
+          removeFile(tmpPath)
+        except CatchableError:
+          discard
     return
   extractFile(path, proc(c: ArchiveContext; info: FileInfo) =
     if info.nameInArchive == "" or info.nameInArchive == ".":

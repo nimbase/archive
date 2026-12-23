@@ -288,7 +288,7 @@ proc encryptBytes*(data: string; key: ncUtils.Key32;
   ## One-shot encrypt to a fresh string.
   let dst = newOutput()
   encryptInto(data.toOpenArrayByte(0, data.len - 1), key, dst, chunkSize)
-  take(dst)
+  takeOwned(dst)
 
 proc encryptBytes*(data: string; password: string;
     chunkSize = encChunkDefault): string =
@@ -296,21 +296,21 @@ proc encryptBytes*(data: string; password: string;
   let dst = newOutput()
   encryptInto(data.toOpenArrayByte(0, data.len - 1), password, dst,
     chunkSize)
-  take(dst)
+  takeOwned(dst)
 
 proc decryptBytes*(data: string; key: ncUtils.Key32): string =
   ## One-shot decrypt to a fresh string.
   let inp = openInputString(data)
   let dst = newOutput()
   decryptInto(inp, key, dst)
-  take(dst)
+  takeOwned(dst)
 
 proc decryptBytes*(data: string; password: string): string =
   ## Password one-shot decrypt to a fresh string.
   let inp = openInputString(data)
   let dst = newOutput()
   decryptInto(inp, password, dst)
-  take(dst)
+  takeOwned(dst)
 
 proc isEncryptedBytes*(data: openArray[byte]): bool =
   ## Magic sniff without consuming: true when `data` opens with the

@@ -710,7 +710,7 @@ proc bz2Compress*(data: string; level = 6): string =
   let inp = openInputString(data)
   let dst = newOutput(data.len div 8 + 32)
   bz2CompressInto(inp, dst, level)
-  take(dst)
+  takeOwned(dst)
 
 proc decodeOneBlock(br: var BzBits; dst: Output; lvl: int;
     endCRC: var uint32; gotFooter: var bool) =
@@ -855,7 +855,7 @@ proc bz2Decompress*(data: string): string =
   let inp = openInputString(data)
   let dst = newOutput()
   bz2DecompressInto(inp, dst)
-  take(dst)
+  takeOwned(dst)
 
 type FileBzReader = object
   ## Byte... bit-backed buffered file reader (MSB-first, like BzBits).

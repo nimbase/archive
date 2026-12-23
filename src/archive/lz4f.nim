@@ -294,7 +294,7 @@ proc lz4Compress*(data: string; level = 0): string =
   let inp = openInputString(data)
   let dst = newOutput(data.len div 8 + 32)
   lz4CompressInto(inp, dst, level)
-  take(dst)
+  takeOwned(dst)
 
 proc lz4DecompressInto*(inp: Input; dst: Output) =
   ## Decompress concatenated LZ4 frames at the cursor into `dst`,
@@ -400,7 +400,7 @@ proc lz4Decompress*(data: string): string =
   let inp = openInputString(data)
   let dst = newOutput()
   lz4DecompressInto(inp, dst)
-  take(dst)
+  takeOwned(dst)
 
 const
   xxhP1 = 2654435761'u32

@@ -24,6 +24,9 @@ const MaxScratchCap* = 1 shl 20
   ## grow beyond this are trimmed on reset to release excess.
 
 type
+  SinkKind = enum
+    skNone, skFile, skCallback
+
   MapHandle* = ref object
     ## Owns a read-only file mapping. Closed idempotently.
     mf: MemFile
@@ -42,9 +45,21 @@ type
     pos: int
 
   Output* = ref object of RootObj
-    ## Reusable write buffer. `buf` may over-allocate; `len` is used.
+    ## Write buffer in one of two modes:
+    ## - memory (default): bytes accumulate in `buf`, `len` is the
+    ##   used count; reusable across calls via `reset`.
+    ## - file sink (`sinkFile != nil`, see `newSinkOutput`): bytes are
+    ##   staged in `buf` and flushed to the file in 64KB chunks;
+    ##   `len` is the logical total written (offsets stay correct for
+    ##   zip/tar writers) while `used` counts currently staged bytes.
+    ##   Sink outputs are write-only: `take`/`toInput` raise, and
+    ##   `outputBytes` returns only the staged window.
     buf: string
     len*: int
+    kind: SinkKind
+    sinkFile: File
+    sinkFn: proc(p: pointer; n: int) {.closure.}
+    used: int
 
   Span* = object
     ## Borrowed view into Input/Output memory. Copy is a memcpy;
@@ -146,15 +161,77 @@ proc newOutput*(cap = 0): Output =
     # tracked separately in dst.len; unwritten bytes are never read.
     result.buf = newString(cap)
 
+const SinkStageSize* = 65536
+  ## Staging size for file-sink outputs: bytes flush to the file in
+  ## chunks of this size, bounding sink memory regardless of output
+  ## size.
+
+proc newSinkOutput*(f: File): Output =
+  ## File-backed sink output: everything written goes to `f` (caller
+  ## owns the File and must `flushSink` + close it). Bounded memory
+  ## (one SinkStageSize staging buffer) for arbitrarily large outputs.
+  result = Output(kind: skFile, sinkFile: f)
+  result.buf = newString(SinkStageSize)
+
+proc newPipeOutput*(fn: proc(p: pointer; n: int) {.closure.}): Output =
+  ## Callback sink output: staged bytes are handed to `fn`
+  ## (borrowed pointer, valid only during the call) in
+  ## SinkStageSize chunks -- compose writers without materializing
+  ## intermediates (e.g. tar writer -> gzip compressor -> file).
+  result = Output(kind: skCallback, sinkFn: fn)
+  result.buf = newString(SinkStageSize)
+
+proc flushStage(dst: Output) =
+  if dst.used <= 0:
+    return
+  if dst.kind == skFile:
+    var off = 0
+    while off < dst.used:
+      let n = writeBuffer(dst.sinkFile, addr dst.buf[off], dst.used - off)
+      if n <= 0:
+        raise newException(IoError, "short write to sink file")
+      off += n
+    dst.used = 0
+  elif dst.kind == skCallback:
+    # Indirect call confined to this statement (synchronous, the pipe
+    # never escapes the caller's frame -- same pattern as the
+    # progress callback in types.nim), keeping writers gcsafe.
+    {.gcsafe.}:
+      dst.sinkFn(unsafeAddr dst.buf[0], dst.used)
+    dst.used = 0
+
+proc flushSink*(dst: Output) =
+  ## Flush staged bytes of a sink output to its file (no-op for
+  ## memory outputs). Call before closing the underlying File.
+  if dst != nil and dst.kind != skNone:
+    flushStage(dst)
+
+proc ensureStageCap(dst: Output; additional: int) =
+  let need = dst.used + additional
+  if need <= dst.buf.len:
+    return
+  var cap = max(dst.buf.len * 2, SinkStageSize)
+  if cap < need:
+    cap = need
+  dst.buf.setLen(cap)
+
+proc maybeFlushStage(dst: Output) {.inline.} =
+  if dst.used >= SinkStageSize:
+    flushStage(dst)
+
 proc reset*(dst: Output) =
   ## Reuse the buffer without freeing capacity.
   dst.len = 0
+  dst.used = 0
 
 proc resetBounded*(dst: Output, maxCap = MaxScratchCap) =
   ## Reuse the buffer, releasing excess when it grew oversized.
   ## Call between entries so a single huge entry cannot pin a huge
   ## buffer for the rest of the extraction (pool stays bounded).
   dst.len = 0
+  dst.used = 0
+  if dst.kind != skNone:
+    return
   if dst.buf.len > maxCap:
     dst.buf = ""
     # Next ensureCap reallocates on demand, bounded by actual use.
@@ -299,11 +376,28 @@ proc writeSpanToFile*(s: Span, f: File, crc: var uint32, total: var int) =
 
 proc toInput*(dst: Output): Input =
   ## Zero-copy read view over an Output's used bytes.
+  if dst.kind != skNone:
+    raise newException(IoError, "toInput on file-sink Output")
   Input(keep: dst, base: baseOf(dst.buf), len: dst.len, pos: 0)
 
+proc takeOwned*(dst: Output): string =
+  ## Move the backing buffer out as a string with NO copy: the string
+  ## takes over the allocation (trimmed to the used length; excess
+  ## capacity is surrendered, so `dst` must not be reused for capacity
+  ## afterwards). Use for fresh one-shot buffers whose result escapes
+  ## (the common case); use `take` when the caller reuses `dst`.
+  if dst.kind != skNone:
+    raise newException(IoError, "takeOwned on file-sink Output")
+  dst.buf.setLen(dst.len)
+  result = dst.buf
+  dst.buf = ""
+  dst.len = 0
+
 proc take*(dst: Output): string =
-  ## Move the used bytes out of `dst` as an exact-size string, reusing
+  ## Copy the used bytes out as an exact-size string, reusing
   ## capacity for the next fill. Resets length to zero.
+  if dst.kind != skNone:
+    raise newException(IoError, "take on file-sink Output; use flushSink")
   result = newString(dst.len)
   if dst.len > 0:
     copyMem(addr result[0], addr dst.buf[0], dst.len)
@@ -402,8 +496,15 @@ proc ensureCap(dst: Output; additional: int) =
     cap = need
   dst.buf.setLen(cap)
 
-proc writeBytes*(dst: Output; p: pointer; n: int) =
+proc writeBytes*(dst: Output; p: pointer; n: int) {.inline.} =
   if n <= 0:
+    return
+  if dst.kind != skNone:
+    ensureStageCap(dst, n)
+    copyMem(addr dst.buf[dst.used], p, n)
+    dst.used += n
+    dst.len += n
+    maybeFlushStage(dst)
     return
   ensureCap(dst, n)
   copyMem(addr dst.buf[dst.len], p, n)
@@ -414,6 +515,13 @@ proc writeStr*(dst: Output; s: string) =
     writeBytes(dst, unsafeAddr s[0], s.len)
 
 proc writeByte*(dst: Output; c: char | byte) =
+  if dst.kind != skNone:
+    ensureStageCap(dst, 1)
+    dst.buf[dst.used] = char(c)
+    inc dst.used
+    inc dst.len
+    maybeFlushStage(dst)
+    return
   ensureCap(dst, 1)
   dst.buf[dst.len] = char(c)
   inc dst.len
@@ -425,6 +533,9 @@ proc writeOpenArray*(dst: Output; data: openArray[byte]) =
   ## the borrow rules explicitly allow); the callee copies out, so
   ## nothing escapes.
   if data.len <= 0:
+    return
+  if dst.kind != skNone:
+    writeBytes(dst, unsafeAddr data[0], data.len)
     return
   ensureCap(dst, data.len)
   copyMem(addr dst.buf[dst.len], unsafeAddr data[0], data.len)
@@ -452,24 +563,47 @@ proc readSpanIntoPooled*(inp: Input; buf: var PooledBuffer[byte];
   s.len
 
 proc outputBytes*(dst: Output): Span =
-  ## Borrowed view of used bytes.
-  if dst.len == 0:
+  ## Borrowed view of used bytes. On a file-sink output this is only
+  ## the currently staged window (already-flushed bytes are gone);
+  ## sink outputs are for write-only streams (archive/compress to
+  ## file), never for read-back.
+  if dst.kind != skNone:
+    if dst.used == 0:
+      Span(p: nil, len: 0)
+    else:
+      Span(p: unsafeAddr dst.buf[0], len: dst.used)
+  elif dst.len == 0:
     Span(p: nil, len: 0)
   else:
     Span(p: unsafeAddr dst.buf[0], len: dst.len)
 
-proc reserve*(dst: Output; additional: int): pointer =
+proc reserve*(dst: Output; additional: int): pointer {.inline.} =
   ## Ensure room for `additional` bytes, return the write pointer at
-  ## `dst.len`. Caller must call `advance` after filling. The pointer
-  ## is valid only until the next growing operation.
-  ensureCap(dst, additional)
-  if dst.buf.len == 0:
-    nil
+  ## the current write position (`dst.len` in memory mode, the staging
+  ## position in sink mode). Caller must call `advance` after filling.
+  ## The pointer is valid only until the next growing operation.
+  if dst.kind != skNone:
+    ensureStageCap(dst, additional)
+    if dst.buf.len == 0:
+      nil
+    else:
+      addr dst.buf[dst.used]
   else:
-    addr dst.buf[dst.len]
+    ensureCap(dst, additional)
+    if dst.buf.len == 0:
+      nil
+    else:
+      addr dst.buf[dst.len]
 
-proc advance*(dst: Output; n: int) =
+proc advance*(dst: Output; n: int) {.inline.} =
   ## Commit n bytes written via `reserve`.
+  if dst.kind != skNone:
+    if n < 0 or dst.used + n > dst.buf.len:
+      raise newException(IoError, "advance out of range")
+    dst.used += n
+    dst.len += n
+    maybeFlushStage(dst)
+    return
   if n < 0 or dst.len + n > dst.buf.len:
     raise newException(IoError, "advance out of range")
   dst.len += n

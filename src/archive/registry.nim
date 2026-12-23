@@ -12,6 +12,7 @@ import std/[options, strutils]
 import nimcypher/utils as ncUtils
 import ./io
 import ./types
+import ./flate
 import ./crypt
 import ./formats/tar
 import ./formats/zip
@@ -141,7 +142,7 @@ proc decompressFileInto*(fmt: CompressionFormat; srcPath, dstPath: string) =
     try:
       let dst = newOutput()
       brotliDecompressInto(inp, dst)
-      writeFile(dstPath, take(dst))
+      writeFile(dstPath, takeOwned(dst))
     finally:
       close(inp)
 
@@ -170,9 +171,38 @@ proc extractFormat*(fmt: ArchiveFormat; ctx: ArchiveContext; inp: Input;
 
 proc archiveTo*(c: CompressedArchive; ctx: ArchiveContext;
     dst: Output; files: seq[FileInfo]; level = 0) =
-  let tmp = newOutput()
-  archiveFormat(c.archival, ctx, tmp, files)
-  compressInto(c.compression, toInput(tmp), dst, level)
+  ## gzip/zlib compositions stream archive -> compressor -> dst through
+  ## a pipe sink (64KB chunks): no whole-archive intermediate buffer.
+  ## Other codecs keep the buffered two-stage path (their encoders are
+  ## one-shot over a contiguous Input).
+  case c.compression
+  of cfGz:
+    var gs: GzipStream
+    openGzipStream(gs, dst, level)
+    let pipe = newPipeOutput(proc(p: pointer; n: int) {.closure.} =
+      writeGzip(gs, p, n))
+    archiveFormat(c.archival, ctx, pipe, files)
+    flushSink(pipe)
+    finishGzip(gs)
+  of cfZlib:
+    var defl: DeflateStream
+    openDeflateStream(defl, dst, level)
+    var adler = 1'u32
+    let (cmf, flg) = zlibHeaderForLevel(level)
+    dst.writeByte(char(cmf))
+    dst.writeByte(char(flg))
+    let pipe = newPipeOutput(proc(p: pointer; n: int) {.closure.} =
+      adler = adler32Update(adler, p, n)
+      writeDeflate(defl, p, n))
+    archiveFormat(c.archival, ctx, pipe, files)
+    flushSink(pipe)
+    finishDeflate(defl)
+    for i in countdown(3, 0):
+      dst.writeByte(char((adler shr (8 * i)) and 0xFF))
+  else:
+    let tmp = newOutput()
+    archiveFormat(c.archival, ctx, tmp, files)
+    compressInto(c.compression, toInput(tmp), dst, level)
 
 proc extractFrom*(c: CompressedArchive; ctx: ArchiveContext;
     inp: Input; handle: FileHandler) =
