@@ -1,12 +1,21 @@
 ## CRC-32 (IEEE) ported from Go hash/crc32.
 ##
-## Slicing-by-8 scalar core: eight independent table lookups per 8 input
-## bytes break the serial dependency chain of the byte-at-a-time loop;
-## short inputs and tail bytes use the single-byte table. Same IEEE
-## result as the classic table (verified by differential fuzz against it).
-## Archive codecs stay scalar pure Nim; brotli via nbrotli carries its
-## own internal SIMD. (x86 `crc32` is Castagnoli, not IEEE, so the
-## hardware instruction cannot be used here.)
+## Two interchangeable cores with identical (inverted) state convention:
+## - Hardware: PCLMULQDQ carryless-multiply folding via `nimsimd`
+##   intrinsics (see crc32fast.nim), x86_64 gcc/clang only, detected
+##   once at startup. No external libraries are linked; on every other
+##   target `pclmulReady` is false and the scalar core runs.
+## - Scalar: slicing-by-8 — eight independent table lookups per 8 input
+##   bytes break the serial dependency chain of the byte-at-a-time
+##   loop; short inputs and tail bytes use the single-byte table.
+## Same IEEE result either way (verified by differential tests against
+## a byte-wise reference). (The x86 `crc32` *instruction* is
+## Castagnoli, not IEEE, so folding — not the instruction — is used.)
+
+import ./crc32fast
+
+## Always compiles; unsupported targets report pclmulReady=false and
+## the scalar path below is used.
 
 const poly = 0xEDB88320'u32
 
@@ -29,6 +38,8 @@ const sliceTable = buildSliceTable()
 
 proc crc32Update*(crc: uint32; p: pointer; length: int): uint32 =
   ## Running update over an inverted crc (start with 0xFFFFFFFF).
+  if pclmulReady and length >= 16:
+    return crc32PclmulFeed(crc, p, length)
   result = crc
   let b = cast[ptr UncheckedArray[byte]](p)
   var i = 0
