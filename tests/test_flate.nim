@@ -130,33 +130,37 @@ suite "flate":
     check(inflateAll(enc) == s)
 
   test "one-shot multi-block round trip":
-    # Inputs over 32 KB encode as one fixed-Huffman block per 32 KB
-    # (RFC 1951 3.2.3: BFINAL=0 except on the last block); tables reset
-    # per block, so matches never cross a boundary. Small inputs still
-    # encode as the historical single final block.
+    # Inputs over 256 KB encode as several blocks (RFC 1951 3.2.3:
+    # BFINAL=0 except on the last block); tables reset per block, so
+    # matches never cross a boundary. Each block independently picks
+    # fixed/dynamic/stored encoding.
     let small = "hello world. ".repeat(50)
     let smallEnc = deflateFixed(small)
     check((smallEnc[0].ord and 1) == 1) # BFINAL set: single block
     check(((smallEnc[0].ord shr 1) and 3) == 1) # BTYPE fixed
     check(inflateAll(smallEnc) == small)
-    # Boundary sizes around the 32 KB split.
+    # Boundary sizes around the old 32 KB split: blocks are now up to
+    # 256 KB and may be fixed, dynamic, or stored, so only BFINAL and
+    # the round trip are asserted here.
     for n in [32767, 32768, 32769, 100 * 1024]:
       var s = newString(n)
       for i in 0 ..< n:
         s[i] = chr((i * 31 + i div 997) mod 256)
       let enc = deflateFixed(s)
-      if n <= 32768:
-        check((enc[0].ord and 1) == 1)
-      else:
-        check((enc[0].ord and 1) == 0) # first block non-final
-        check(((enc[0].ord shr 1) and 3) == 1)
+      check((enc[0].ord and 1) == 1) # single final block
       check(inflateAll(enc) == s)
-    # Repetitive data spanning several blocks still compresses.
-    let rep = "abcdefgh".repeat(9000) # 72 KB -> 3 blocks
+    # Repetitive data spanning several blocks still compresses; the
+    # first block of a >256 KB stream is non-final (any BTYPE).
+    let rep = "abcdefgh".repeat(9000) # 72 KB, single block now
     let repEnc = deflateFixed(rep)
-    check((repEnc[0].ord and 1) == 0)
     check(repEnc.len < rep.len div 2)
     check(inflateAll(repEnc) == rep)
+    let big = "abcdefgh".repeat(40_000) # 320 KB -> two blocks
+    let bigEnc = deflateFixed(big)
+    check((bigEnc[0].ord and 1) == 0) # first block non-final
+    check(((bigEnc[0].ord shr 1) and 3) in {1, 2})
+    check(bigEnc.len < big.len div 4)
+    check(inflateAll(bigEnc) == big)
 
 suite "flate streaming (sync-flushed chunks)":
   proc hxb(s: string): seq[byte] =

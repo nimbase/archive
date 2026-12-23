@@ -1,6 +1,6 @@
 import std/[unittest, strutils, options, tables, sequtils]
 from std/os import getTempDir, joinPath, createDir, getFileSize, removeFile,
-  removeDir, dirExists, symlinkExists
+  removeDir, dirExists, symlinkExists, walkDir, extractFilename, pcFile
 import archive/types
 import archive/io
 import archive/registry
@@ -8,6 +8,8 @@ import archive/files
 import archive
 import archive/bz2f
 import archive/zstdf
+import archive/formats/tar
+import archive/formats/zip
 
 suite "static format dispatch":
   test "enums carry their own extensions":
@@ -276,3 +278,118 @@ suite "high-level api":
       var ctx: ArchiveContext
       extractFile(path, proc(c: ArchiveContext; info: FileInfo) =
         discard, ctx)
+
+proc sinkEntries(): seq[FsEntry] =
+  @[FsEntry(path: "a.txt",
+      meta: FileMeta(name: "a.txt", size: 5, isRegular: true),
+      data: "hello"),
+    FsEntry(path: "big.txt",
+      meta: FileMeta(name: "big.txt", size: 200_000, isRegular: true),
+      data: "abcdefgh".repeat(25_000))]
+
+suite "sink output (streaming writes)":
+  test "sink tar and zip bytes equal memory bytes":
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), sinkEntries(), ".", "")
+    let dir = getTempDir()
+    block tar:
+      let mem = newOutput()
+      archiveTar(Tar(), ctx, mem, files)
+      let path = joinPath(dir, "api_sink.tar")
+      var f: File
+      check(open(f, path, fmWrite))
+      let sink = newSinkOutput(f)
+      archiveTar(Tar(), ctx, sink, files)
+      flushSink(sink)
+      close(f)
+      check(readFile(path) == take(mem))
+    block zip:
+      let path = joinPath(dir, "api_sink.zip")
+      var f: File
+      check(open(f, path, fmWrite))
+      let sink = newSinkOutput(f)
+      archiveZip(Zip(compression: 8), ctx, sink, files)
+      flushSink(sink)
+      close(f)
+      let mem = newOutput()
+      archiveZip(Zip(compression: 8), ctx, mem, files)
+      check(readFile(path) == take(mem))
+
+  test "compressFile equals one-shot compress for every format":
+    let dir = getTempDir()
+    let src = joinPath(dir, "api_sink_src.bin")
+    let data = "hello world, hello sink. ".repeat(4000)
+    writeFile(src, data)
+    for fmt in CompressionFormat:
+      let enc = joinPath(dir, "api_sink_enc" & $fmt)
+      compressFile(fmt, src, enc)
+      check(readFile(enc) == compress(fmt, data))
+      check(decompress(fmt, readFile(enc)) == data)
+
+  test "archiveFile zip and tar.gz round trip":
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), sinkEntries(), ".", "")
+    let dir = getTempDir()
+    let zpath = joinPath(dir, "api_sink_out.zip")
+    archiveFile(afZip, files, zpath, ctx)
+    let zdest = joinPath(dir, "api_sink_zip_out")
+    removeDir(zdest)
+    extractFile(zpath, zdest)
+    check(readFile(joinPath(zdest, "a.txt")) == "hello")
+    check(readFile(joinPath(zdest, "big.txt")) == "abcdefgh".repeat(25_000))
+    let tpath = joinPath(dir, "api_sink_out.tar.gz")
+    archiveFile(afTar, files, tpath, ctx, compression = some(cfGz))
+    let tdest = joinPath(dir, "api_sink_tgz_out")
+    removeDir(tdest)
+    extractFile(tpath, tdest)
+    check(readFile(joinPath(tdest, "big.txt")) == "abcdefgh".repeat(25_000))
+
+  test "large tar.gz extracts via spill temp file":
+    # >16MiB compressed triggers the bounded-memory spill path in
+    # extractFile(path, outPath): stream-decompress to a temp file,
+    # extract, remove temp.
+    var rngData = newString(17 * 1024 * 1024)
+    var x = 12345'u32
+    for i in 0 ..< rngData.len:
+      x = x * 1664525'u32 + 1013904223'u32
+      rngData[i] = chr((x shr 24) mod 256)
+    var ctx: ArchiveContext
+    let files = filesFromEntries(ctx, FromFSOptions(), @[
+      FsEntry(path: "big.bin",
+        meta: FileMeta(name: "big.bin", size: rngData.len.int64,
+          isRegular: true), data: rngData)], ".", "")
+    let dir = getTempDir()
+    let path = joinPath(dir, "api_spill.tar.gz")
+    archiveFile(afTar, files, path, ctx, compression = some(cfGz))
+    check(getFileSize(path) > 16 * 1024 * 1024)
+    let dest = joinPath(dir, "api_spill_out")
+    removeDir(dest)
+    extractFile(path, dest)
+    check(readFile(joinPath(dest, "big.bin")) == rngData)
+    # Temp spill file must be cleaned up.
+    var leftover = false
+    for kind, p in walkDir(dir):
+      if kind == pcFile and p.extractFilename().startsWith("archive_spill_"):
+        leftover = true
+    check(not leftover)
+
+  test "sink guards: take/toInput raise, staged bytes reach file":
+    let path = joinPath(getTempDir(), "api_sink_guard.bin")
+    var f: File
+    check(open(f, path, fmWrite))
+    let sink = newSinkOutput(f)
+    sink.writeStr("abc")
+    check(sink.len == 3)
+    var raised = 0
+    try:
+      discard take(sink)
+    except io.IoError:
+      inc raised
+    try:
+      discard toInput(sink)
+    except io.IoError:
+      inc raised
+    check(raised == 2)
+    flushSink(sink)
+    close(f)
+    check(readFile(path) == "abc")

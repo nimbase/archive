@@ -15,6 +15,7 @@ from std/os import paramCount, paramStr, getTempDir, createDir, removeFile,
   removeDir, getFileSize, `/`
 import std/posix
 import archive
+import archive/crc32
 import archive/io
 import archive/files
 import archive/formats/tar
@@ -45,6 +46,32 @@ proc makeText(n: int): string =
       result[i] = c
       inc i
     inc k
+
+proc makeWords(n: int): string =
+  ## Less degenerate corpus: pseudo-random word sequences (short matches),
+  ## catches paths the periodic text corpus flatters.
+  const vocab = ["the", "quick", "function", "return", "buffer", "stream",
+    "archive", "compress", "window", "match", "offset", "header", "entry",
+    "chunk", "copy", "memcpy", "hash", "table", "literal", "sequence",
+    "entropy", "huffman", "block", "frame", "dict", "store", "deflate",
+    "gzip", "zstd", "tar", "zip", "file", "data", "bytes", "size", "crc",
+    "read", "write", "input", "output", "cursor", "span", "zero", "copy",
+    "lazy", "greedy", "search", "chain", "level", "ratio", "speed", "heap",
+    "alloc", "pool", "scratch", "page", "mmap", "kernel", "user", "sys",
+    "thread", "lock", "free", "live", "dead", "root", "leaf"]
+  var x = 999'u32
+  result = newString(n)
+  var i = 0
+  while i < n:
+    x = x * 1664525'u32 + 1013904223'u32
+    var w = vocab[int((x shr 16) mod 64'u32)]
+    if int((x shr 8) and 1'u32) == 1:
+      w = w & "(" & $(int((x shr 24) mod 1000'u32)) & ")"
+    w = w & " "
+    for c in w:
+      if i >= n: break
+      result[i] = c
+      inc i
 
 proc makeRandom(n: int): string =
   var rng = initRand(1234)
@@ -202,11 +229,20 @@ proc main() =
 
   section("one-shot compress/decompress (default level)")
   for (cf, label) in [(cfGz, "gz"), (cfZlib, "zlib"), (cfLz4, "lz4"),
-      (cfBz2, "bz2"), (cfBrotli, "br")]:
+      (cfBz2, "bz2"), (cfBrotli, "br"), (cfZstd, "zstd")]:
     benchCodec(cf, label & "/text", text)
   for (cf, label) in [(cfGz, "gz"), (cfZlib, "zlib"), (cfLz4, "lz4"),
-      (cfBz2, "bz2"), (cfBrotli, "br")]:
+      (cfBz2, "bz2"), (cfBrotli, "br"), (cfZstd, "zstd")]:
     benchCodec(cf, label & "/rand", rnd)
+  let words = makeWords(textSize)
+  for (cf, label) in [(cfGz, "gz"), (cfZlib, "zlib"), (cfZstd, "zstd")]:
+    benchCodec(cf, label & "/words", words)
+  var crcSink = 0'u32
+  let crcMs = timed(reps):
+    crcSink = crc32Checksum(text)
+  let crcHeap = heapDeltaKb(proc() = discard crc32Checksum(text))
+  row("crc32", "text", text.len, 4, crcMs, 0.0, crcHeap)
+  echo "crc32sink=", crcSink
 
   section("archive/extract many small files")
   var ctx: ArchiveContext
